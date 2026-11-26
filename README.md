@@ -8,6 +8,8 @@ The program requires exactly one JSON configuration argument:
 python3 pac-man.py config.json
 ```
 
+The resizable game window opens at the desktop resolution.
+
 Missing or invalid configuration values use safe defaults and are reported in the
 main menu. Unknown keys are ignored. JSON comments beginning with `#` or `//` are
 supported.
@@ -56,6 +58,39 @@ With `"cheat_mode": true`:
 - `F1` toggles invincibility.
 - `F2` ends the run with a win.
 - `F3` ends the run with a loss.
+
+## Controls and screens
+
+- Use the up/down arrows and Enter to navigate the main and pause menus.
+- Use the arrow keys to move during a game. Press Escape to pause; press it
+  again to resume.
+- The main menu includes highscores and instructions. Press Escape on either
+  screen to return to the menu.
+- The in-game HUD shows score, lives, level, and remaining time. The timer
+  pauses with the game and reaching zero ends the run.
+- After a win or loss, enter a name and press Enter to save the score.
+
+## Audio
+
+- `background_music.ogg` plays in menus and `ingame_music.ogg` during gameplay.
+- `menu_move.wav` and `menu_select.wav` provide menu navigation sounds.
+- The supplied `.mp3`-named music files are WebM audio, so the game uses Ogg
+  conversions of those files.
+
+## Video backgrounds
+
+The game uses `menu_background_4k30.mp4` on menus and result screens and
+`game_background_4k30.mp4` during gameplay. These are 30 FPS playback copies
+of `live menu.mp4` and `live background.mp4`, preserving 4K resolution while
+reducing the decoding workload. Both videos loop silently; music is handled
+separately.
+
+Maze walls use warm stone textures in three nested outer, middle, and inner
+tiers. The maze layout and collision logic are unchanged.
+
+The player uses the cardinal-direction frames in `character movement.png`.
+Closed/open frames alternate for up, down, left, and right; diagonal frames are
+ignored.
 
 ## Project structure
 
