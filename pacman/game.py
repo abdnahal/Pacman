@@ -2,7 +2,7 @@ import math
 from pathlib import Path
 
 import pygame
-from .display import Display, YELLOW, WHITE
+from .display import Display
 from .highscores import HighScoreStore
 from .maze import load_maze, MazeError
 from .player import Player
@@ -325,51 +325,104 @@ class Game:
 
     def draw_menu(self):
         self.display.clear()
-        self.display.draw_text("PAC-MAN", 110, self.display.large_font, YELLOW)
+        self.display.draw_menu_title("PAC-MAN", "Defend the walls")
+        first_button_y = int(self.display.height * 0.47)
+        button_spacing = int(self.display.height * 0.095)
         for index, item in enumerate(MENU_ITEMS):
-            selected = index == self.menu_selection
-            label = f"> {item} <" if selected else item
-            self.display.draw_text(
-                label,
-                230 + index * 52,
-                self.display.font,
-                YELLOW if selected else WHITE,
+            self.display.draw_menu_button(
+                item,
+                first_button_y + index * button_spacing,
+                selected=index == self.menu_selection,
             )
-        self.display.draw_text(
-            "UP/DOWN: Select   ENTER: Confirm   ESC: Exit",
-            460,
-            self.display.small_font,
+        self.display.draw_menu_text(
+            "UP/DOWN: SELECT     ENTER: CONFIRM",
+            self.display.width // 2,
+            int(self.display.height * 0.84),
+            self.display.menu_hint_font,
+            (255, 225, 190),
         )
         if self.error_message:
-            self.display.draw_text(self.error_message,
-                                   self.display.height - 70,
-                                   self.display.small_font)
+            self.display.draw_menu_text(
+                self.error_message,
+                self.display.width // 2,
+                self.display.height - 70,
+                self.display.menu_hint_font,
+            )
         for warning in self.warnings[:2]:
-            self.display.draw_text(warning,
-                                   self.display.height - 40,
-                                   self.display.small_font)
+            self.display.draw_menu_text(
+                warning,
+                self.display.width // 2,
+                self.display.height - 40,
+                self.display.menu_hint_font,
+            )
 
     def draw_highscores(self):
         self.display.clear()
-        self.display.draw_text("HIGHSCORES", 100, self.display.large_font,
-                               YELLOW)
+        self.display.draw_menu_title("HIGHSCORES", "Top ten survivors")
+        panel = pygame.Rect(
+            int(self.display.width * 0.14),
+            int(self.display.height * 0.41),
+            int(self.display.width * 0.72),
+            int(self.display.height * 0.44),
+        )
+        self.display.draw_menu_panel(panel)
         scores = self.highscores.load()
         if not scores:
-            self.display.draw_text("No scores yet", 190)
+            self.display.draw_menu_text(
+                "NO SCORES YET",
+                self.display.width // 2,
+                panel.centery,
+                self.display.menu_button_font,
+            )
         else:
-            for index, item in enumerate(scores, start=1):
-                self.display.draw_text(
-                    f"{index:2}. {item['name']:<10} {item['score']}",
-                    150 + index * 34,
-                    self.display.small_font,
+            first_row_y = panel.top + int(panel.height * 0.12)
+            row_spacing = int(panel.height * 0.085)
+            for index, item in enumerate(scores[:10], start=1):
+                row_y = first_row_y + (index - 1) * row_spacing
+                self.display.draw_menu_text(
+                    f"{index:02}",
+                    panel.left + int(panel.width * 0.12),
+                    row_y,
+                    color=(255, 184, 96),
                 )
-        self.display.draw_text("Press ESC to return", self.display.height - 50,
-                               self.display.small_font)
+                self.display.draw_menu_text(
+                    item["name"].upper(),
+                    panel.left + int(panel.width * 0.24),
+                    row_y - self.display.menu_text_font.get_height() // 2,
+                    center=False,
+                )
+                self.display.draw_menu_text(
+                    f"{item['score']:,}",
+                    panel.right - int(panel.width * 0.12),
+                    row_y,
+                    color=(255, 211, 145),
+                )
+                if index < min(len(scores), 10):
+                    pygame.draw.line(
+                        self.display.canvas,
+                        (190, 135, 85, 100),
+                        (panel.left + 28, row_y + row_spacing // 2),
+                        (panel.right - 28, row_y + row_spacing // 2),
+                        1,
+                    )
+        self.display.draw_menu_text(
+            "ESC: RETURN",
+            self.display.width // 2,
+            int(self.display.height * 0.91),
+            self.display.menu_hint_font,
+            (255, 225, 190),
+        )
 
     def draw_instructions(self):
         self.display.clear()
-        self.display.draw_text("INSTRUCTIONS", 100, self.display.large_font,
-                               YELLOW)
+        self.display.draw_menu_title("INSTRUCTIONS", "Know your mission")
+        panel = pygame.Rect(
+            int(self.display.width * 0.15),
+            int(self.display.height * 0.43),
+            int(self.display.width * 0.70),
+            int(self.display.height * 0.37),
+        )
+        self.display.draw_menu_panel(panel)
         lines = (
             "Arrow keys: move Pac-Man",
             "Collect gums and super gums",
@@ -377,25 +430,37 @@ class Game:
             "Press ESC during a game to pause",
         )
         for index, line in enumerate(lines):
-            self.display.draw_text(line, 210 + index * 48,
-                                   self.display.small_font)
-        self.display.draw_text("Press ESC to return", self.display.height - 50,
-                               self.display.small_font)
+            self.display.draw_menu_text(
+                line.upper(),
+                self.display.width // 2,
+                panel.top + int(panel.height * (0.18 + index * 0.2)),
+            )
+        self.display.draw_menu_text(
+            "ESC: RETURN",
+            self.display.width // 2,
+            int(self.display.height * 0.87),
+            self.display.menu_hint_font,
+            (255, 225, 190),
+        )
 
     def draw_pause(self):
         self.display.clear()
-        self.display.draw_text("PAUSED", 150, self.display.large_font, YELLOW)
+        self.display.draw_menu_title("PAUSED", "Take a breath, soldier")
+        first_button_y = int(self.display.height * 0.48)
+        button_spacing = int(self.display.height * 0.11)
         for index, item in enumerate(PAUSE_ITEMS):
-            selected = index == self.pause_selection
-            label = f"> {item} <" if selected else item
-            self.display.draw_text(
-                label,
-                270 + index * 60,
-                self.display.font,
-                YELLOW if selected else WHITE,
+            self.display.draw_menu_button(
+                item,
+                first_button_y + index * button_spacing,
+                selected=index == self.pause_selection,
             )
-        self.display.draw_text("ESC resumes", self.display.height - 50,
-                               self.display.small_font)
+        self.display.draw_menu_text(
+            "ESC: RESUME",
+            self.display.width // 2,
+            int(self.display.height * 0.84),
+            self.display.menu_hint_font,
+            (255, 225, 190),
+        )
 
     def draw_game(self):
         self.display.clear("game")
@@ -415,20 +480,42 @@ class Game:
 
     def draw_name(self):
         self.display.clear()
-        self.display.draw_text(
+        self.display.draw_menu_title(
             "VICTORY!" if self.result == "WIN" else "GAME OVER",
-            180,
-            self.display.large_font,
-            YELLOW,
+            "Congratulations, soldier" if self.result == "WIN" else "The walls still stand",
         )
-        if self.result == "WIN":
-            self.display.draw_text("Congratulations!", 240)
-        self.display.draw_text(f"Score: {self.score}", 260)
-        self.display.draw_text("Enter name (letters, numbers, spaces)", 320,
-                               self.display.small_font)
-        self.display.draw_text(self.name + "_", 390)
-        self.display.draw_text("Press ENTER to save", 450,
-                               self.display.small_font)
+        panel = pygame.Rect(
+            int(self.display.width * 0.18),
+            int(self.display.height * 0.44),
+            int(self.display.width * 0.64),
+            int(self.display.height * 0.31),
+        )
+        self.display.draw_menu_panel(panel)
+        self.display.draw_menu_text(
+            f"FINAL SCORE: {self.score:,}",
+            self.display.width // 2,
+            panel.top + int(panel.height * 0.22),
+            self.display.menu_button_font,
+            (255, 211, 145),
+        )
+        self.display.draw_menu_text(
+            "ENTER NAME TO JOIN THE HIGH SCORES",
+            self.display.width // 2,
+            panel.top + int(panel.height * 0.48),
+            self.display.menu_hint_font,
+        )
+        self.display.draw_menu_button(
+            self.name + "_" if self.name else "ENTER NAME",
+            panel.top + int(panel.height * 0.77),
+            selected=True,
+        )
+        self.display.draw_menu_text(
+            "ENTER: SAVE SCORE",
+            self.display.width // 2,
+            int(self.display.height * 0.84),
+            self.display.menu_hint_font,
+            (255, 225, 190),
+        )
 
     def run(self):
         while self.running:

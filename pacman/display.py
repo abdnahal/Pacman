@@ -52,12 +52,16 @@ class Display:
         self.font = pygame.font.SysFont("arial", 36)
         self.small_font = pygame.font.SysFont("arial", 24)
         self.large_font = pygame.font.SysFont("arial", 64)
+        self.menu_title_font = pygame.font.SysFont("georgia", 64, bold=True)
+        self.menu_button_font = pygame.font.SysFont("georgia", 34, bold=True)
+        self.menu_text_font = pygame.font.SysFont("georgia", 25, bold=True)
+        self.menu_hint_font = pygame.font.SysFont("georgia", 18, bold=True)
         self.mouth_progress = 0.0
         self.mouth_direction = 1
         self.player_frames = self._load_player_frames(tile_size)
         self.ghost_frames = self._load_ghost_frames(tile_size)
         self.backgrounds = {
-            "menu": self._load_background("menu_background.png"),
+            "menu": self._load_background("empty background.png"),
             "game": self._load_background("game_background.png"),
         }
         self.scaled_backgrounds = {name: None
@@ -413,6 +417,137 @@ class Display:
     def draw_hud(self, text):
         pygame.draw.rect(self.canvas, BLACK, (0, 0, self.width, HUD_HEIGHT))
         self.draw_text(text, 4, self.small_font, center=False)
+
+    def draw_menu_title(self, title, subtitle):
+        title_image = self.menu_title_font.render(title, True, (255, 216, 154))
+        title_rect = title_image.get_rect(
+            center=(self.width // 2, int(self.height * 0.29))
+        )
+        shadow = self.menu_title_font.render(title, True, (34, 20, 18))
+        self.canvas.blit(shadow, title_rect.move(3, 4))
+        self.canvas.blit(title_image, title_rect)
+        pygame.draw.line(
+            self.canvas,
+            (229, 163, 83, 230),
+            (self.width // 2 - self.width // 7, int(self.height * 0.345)),
+            (self.width // 2 + self.width // 7, int(self.height * 0.345)),
+            2,
+        )
+        subtitle_image = self.menu_hint_font.render(
+            subtitle.upper(), True, (250, 220, 180)
+        )
+        self.canvas.blit(
+            subtitle_image,
+            subtitle_image.get_rect(
+                center=(self.width // 2, int(self.height * 0.375))
+            ),
+        )
+
+    def draw_menu_panel(self, rect):
+        rect = pygame.Rect(rect)
+        pygame.draw.rect(
+            self.canvas,
+            (24, 19, 21, 220),
+            rect.move(0, 5),
+            border_radius=10,
+        )
+        pygame.draw.rect(
+            self.canvas, (74, 44, 35, 228), rect, border_radius=10
+        )
+        pygame.draw.rect(
+            self.canvas, (207, 151, 92, 238), rect, 3, border_radius=10
+        )
+        inner = rect.inflate(-10, -10)
+        pygame.draw.rect(
+            self.canvas, (35, 26, 27, 170), inner, 1, border_radius=7
+        )
+        pygame.draw.line(
+            self.canvas,
+            (255, 213, 154, 190),
+            (inner.left + 18, inner.top + 2),
+            (inner.right - 18, inner.top + 2),
+            1,
+        )
+
+    def draw_menu_text(self, text, x, y, font=None, color=(239, 216, 187),
+                       center=True):
+        font = font or self.menu_text_font
+        image = font.render(text, True, color)
+        rect = image.get_rect()
+        if center:
+            rect.center = (x, y)
+        else:
+            rect.topleft = (x, y)
+        shadow = font.render(text, True, (22, 16, 17))
+        self.canvas.blit(shadow, rect.move(2, 2))
+        self.canvas.blit(image, rect)
+        return rect
+
+    def draw_menu_button(self, text, center_y, selected=False):
+        width = int(self.width * 0.58)
+        height = max(42, int(self.height * 0.075))
+        rect = pygame.Rect(
+            (self.width - width) // 2,
+            center_y - height // 2,
+            width,
+            height,
+        )
+        border = (255, 178, 83, 245) if selected else (157, 111, 78, 230)
+        fill = (48, 29, 27, 232) if selected else (39, 29, 29, 220)
+        text_color = (255, 224, 185) if selected else (222, 197, 171)
+
+        if selected:
+            pygame.draw.rect(
+                self.canvas,
+                (246, 139, 57, 55),
+                rect.inflate(16, 14),
+                border_radius=10,
+            )
+        pygame.draw.rect(
+            self.canvas,
+            (26, 19, 20, 225),
+            rect.move(0, 4),
+            border_radius=8,
+        )
+        pygame.draw.rect(self.canvas, border, rect, 3, border_radius=8)
+        inner = rect.inflate(-8, -8)
+        pygame.draw.rect(self.canvas, fill, inner, border_radius=5)
+        pygame.draw.line(
+            self.canvas,
+            (255, 218, 164, 170) if selected else (202, 158, 118, 130),
+            (inner.left + 12, inner.top + 2),
+            (inner.right - 12, inner.top + 2),
+            1,
+        )
+
+        crest_x = rect.left + int(height * 0.48)
+        crest_y = rect.centery
+        pygame.draw.polygon(
+            self.canvas,
+            border,
+            (
+                (crest_x, crest_y - height // 3),
+                (crest_x + height // 4, crest_y - height // 6),
+                (crest_x + height // 5, crest_y + height // 4),
+                (crest_x, crest_y + height // 3),
+                (crest_x - height // 5, crest_y + height // 4),
+                (crest_x - height // 4, crest_y - height // 6),
+            ),
+        )
+        for offset in (-1, 0, 1):
+            pygame.draw.line(
+                self.canvas,
+                (43, 30, 29),
+                (crest_x + offset * 4, crest_y - height // 5),
+                (crest_x + offset * 5 + height // 7, crest_y + height // 5),
+                2,
+            )
+
+        label = self.menu_button_font.render(text.upper(), True, text_color)
+        shadow = self.menu_button_font.render(text.upper(), True, (18, 14, 15))
+        label_rect = label.get_rect(center=(rect.centerx + 12, rect.centery))
+        self.canvas.blit(shadow, label_rect.move(2, 2))
+        self.canvas.blit(label, label_rect)
 
     def draw_text(self, text, y, font=None, color=WHITE, center=True):
         font = font or self.font
