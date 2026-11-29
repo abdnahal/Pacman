@@ -415,8 +415,38 @@ class Display:
         self.canvas.blit(frame, rect)
 
     def draw_hud(self, text):
-        pygame.draw.rect(self.canvas, BLACK, (0, 0, self.width, HUD_HEIGHT))
-        self.draw_text(text, 4, self.small_font, center=False)
+        pygame.draw.rect(
+            self.canvas,
+            (42, 28, 26, 242),
+            (0, 0, self.width, HUD_HEIGHT),
+        )
+        pygame.draw.line(
+            self.canvas, (224, 166, 96), (0, 1), (self.width, 1), 2
+        )
+        pygame.draw.line(
+            self.canvas, (137, 86, 59), (0, HUD_HEIGHT - 2),
+            (self.width, HUD_HEIGHT - 2), 2
+        )
+        stats = text.split("  ")
+        center_y = HUD_HEIGHT // 2
+        for index, stat in enumerate(stats):
+            center_x = round(self.width * (index + 0.5) / len(stats))
+            self.draw_menu_text(
+                stat.upper(),
+                center_x,
+                center_y,
+                self.menu_hint_font,
+                (255, 222, 177),
+            )
+            if index < len(stats) - 1:
+                separator_x = round(self.width * (index + 1) / len(stats))
+                pygame.draw.line(
+                    self.canvas,
+                    (190, 130, 77, 180),
+                    (separator_x, 8),
+                    (separator_x, HUD_HEIGHT - 8),
+                    1,
+                )
 
     def draw_menu_title(self, title, subtitle):
         title_image = self.menu_title_font.render(title, True, (255, 216, 154))
