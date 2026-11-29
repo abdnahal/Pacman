@@ -10,6 +10,7 @@ from .level import Level
 from .ghost import Ghost, GreedyGhost
 
 
+SOUNDS_DIR = Path(__file__).resolve().parent.parent / "sounds"
 STATE_MENU = "menu"
 STATE_GAME = "game"
 STATE_HIGHSCORES = "highscores"
@@ -20,6 +21,9 @@ MENU_ITEMS = ("Start Game", "View Highscores", "Instructions", "Exit")
 PAUSE_ITEMS = ("Resume", "Return to Main Menu")
 PLAYER_SECONDS_PER_TILE = 0.22
 GHOST_SECONDS_PER_TILE = 0.30
+CHEAT_SPEED_MULTIPLIER = 2.0
+CHEAT_KEYS = frozenset((pygame.K_F1, pygame.K_F2, pygame.K_F3,
+                        pygame.K_F4, pygame.K_F5, pygame.K_F6))
 
 
 class Game:
@@ -41,11 +45,10 @@ class Game:
         self.move_sound = None
         self.select_sound = None
         if self.audio_enabled:
-            audio_dir = Path(__file__).resolve().parent.parent
             self.move_sound = pygame.mixer.Sound(str(
-                audio_dir / "menu_move.wav"))
+                SOUNDS_DIR / "menu_move.wav"))
             self.select_sound = pygame.mixer.Sound(str(
-                audio_dir / "menu_select.wav"))
+                SOUNDS_DIR / "menu_select.wav"))
             self.move_sound.set_volume(0.7)
             self.select_sound.set_volume(0.7)
         self.clock = pygame.time.Clock()
@@ -61,6 +64,9 @@ class Game:
         self.result = ""
         self.error_message = ""
         self.cheat_invincible = False
+        self.cheat_ghosts_frozen = False
+        self.cheat_fast = False
+        self.cheat_keys_down: set[int] = set()
         self.highscores = HighScoreStore(config["highscore_filename"])
 
         self.ghosts = []
@@ -85,6 +91,9 @@ class Game:
         self.score = 0
         self.lives = self.config["lives"]
         self.cheat_invincible = False
+        self.cheat_ghosts_frozen = False
+        self.cheat_fast = False
+        self.cheat_keys_down.clear()
         self.frightened_remaining = 0.0
         self.player_invulnerable_remaining = 0.0
         if self.load_level():
@@ -121,10 +130,37 @@ class Game:
             level["height"] * self.tile_size,
             self.tile_size,
         )
-        self.player.move_speed = self.tile_size / PLAYER_SECONDS_PER_TILE
+        self._apply_player_speed()
         self.error_message = ""
         self.level_time_remaining = self.config["level_max_time"]
         return True
+
+    def _apply_player_speed(self) -> None:
+        """Apply the speed toggle without compounding the multiplier."""
+        multiplier = CHEAT_SPEED_MULTIPLIER if self.cheat_fast else 1.0
+        self.player.move_speed = (
+            self.tile_size / PLAYER_SECONDS_PER_TILE * multiplier
+        )
+
+    def handle_cheat(self, key: int) -> None:
+        """Apply one evaluation action per key press during gameplay."""
+        if (not self.config["cheat_mode"] or self.state != STATE_GAME
+                or key not in CHEAT_KEYS or key in self.cheat_keys_down):
+            return
+        self.cheat_keys_down.add(key)
+        if key == pygame.K_F1:
+            self.cheat_invincible = not self.cheat_invincible
+        elif key == pygame.K_F2:
+            self._complete_level()
+        elif key == pygame.K_F3:
+            self.cheat_ghosts_frozen = not self.cheat_ghosts_frozen
+        elif key == pygame.K_F4:
+            self.lives += 1
+        elif key == pygame.K_F5:
+            self.cheat_fast = not self.cheat_fast
+            self._apply_player_speed()
+        elif key == pygame.K_F6:
+            self.end_game("LOSE")
 
     def _collect_player_item(self):
         item = self.level.collect((self.player.grid_x, self.player.grid_y))
@@ -146,6 +182,8 @@ class Game:
         return distances
 
     def _update_ghosts(self, elapsed):
+        if self.cheat_ghosts_frozen:
+            return
         distances = self._player_distances()
         for ghost in self.ghosts:
             remaining = ghost.update(elapsed)
@@ -213,7 +251,7 @@ class Game:
                  else "background_music.ogg")
         if track == self.music_track:
             return
-        path = Path(__file__).resolve().parent.parent / track
+        path = SOUNDS_DIR / track
         pygame.mixer.music.load(str(path))
         pygame.mixer.music.set_volume(0.45)
         pygame.mixer.music.play(-1)
@@ -247,13 +285,7 @@ class Game:
             if event.key == pygame.K_ESCAPE:
                 self.pause_selection = 0
                 self.state = STATE_PAUSE
-            if self.config["cheat_mode"]:
-                if event.key == pygame.K_F1:
-                    self.cheat_invincible = not self.cheat_invincible
-                elif event.key == pygame.K_F2:
-                    self.end_game("WIN")
-                elif event.key == pygame.K_F3:
-                    self.end_game("LOSE")
+            self.handle_cheat(event.key)
 
     def handle_pause(self, event):
         if event.type != pygame.KEYDOWN:
@@ -402,6 +434,10 @@ class Game:
         while self.running:
             frame_time = self.clock.tick(60)
             for event in pygame.event.get():
+                if event.type == pygame.KEYUP:
+                    self.cheat_keys_down.discard(event.key)
+                elif event.type == pygame.WINDOWFOCUSLOST:
+                    self.cheat_keys_down.clear()
                 if event.type == pygame.QUIT:
                     self.running = False
                 elif event.type == pygame.VIDEORESIZE:

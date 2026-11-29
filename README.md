@@ -56,8 +56,18 @@ are treated as empty and save failures are reported safely.
 With `"cheat_mode": true`:
 
 - `F1` toggles invincibility.
-- `F2` ends the run with a win.
-- `F3` ends the run with a loss.
+- `F2` completes the current level (the final level ends the run with a win).
+- `F3` toggles ghost freeze, including their respawn countdowns.
+- `F4` adds one life.
+- `F5` toggles double player speed.
+- `F6` ends the run with a loss for testing name entry and highscores.
+
+Cheats work only during gameplay, once per key press. Toggle settings persist
+between levels and reset when starting a new game. Frozen ghosts still collide
+with the player; combine freeze with invincibility to explore safely.
+Invincibility prevents ghost damage but does not disable the level time limit.
+Skipping a level does not award points for its uneaten pellets; normal collection
+at the next spawn still applies. Cheat runs use the existing highscore system.
 
 ## Controls and screens
 

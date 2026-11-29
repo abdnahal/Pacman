@@ -3,6 +3,7 @@ from pathlib import Path
 import pygame
 
 
+IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
 BLACK = (0, 0, 0)
 BLUE = (30, 80, 255)
 YELLOW = (255, 220, 0)
@@ -59,8 +60,10 @@ class Display:
             "menu": self._load_background("menu_background.png"),
             "game": self._load_background("game_background.png"),
         }
-        self.scaled_backgrounds = {name: None for name in self.backgrounds}
-        self.background_window_sizes = {name: None for name in self.backgrounds}
+        self.scaled_backgrounds = {name: None
+                                   for name in self.backgrounds}
+        self.background_window_sizes = {name: None
+                                        for name in self.backgrounds}
         self.active_background = "menu"
         self.background = pygame.transform.scale(
             self.backgrounds[self.active_background], self.window_size
@@ -115,8 +118,7 @@ class Display:
         self.player_frames = self._load_player_frames(tile_size)
 
     def _load_player_frames(self, tile_size):
-        path = Path(__file__).resolve(
-        ).parent.parent / "character movement.png"
+        path = IMAGES_DIR / "character movement.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
         except (pygame.error, OSError) as exc:
@@ -152,7 +154,7 @@ class Display:
         return frames
 
     def _load_background(self, name):
-        path = Path(__file__).resolve().parent.parent / name
+        path = IMAGES_DIR / name
         try:
             return pygame.image.load(str(path)).convert()
         except (pygame.error, OSError) as exc:
