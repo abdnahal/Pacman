@@ -10,6 +10,8 @@
   "seed": 42,
   "cheat_mode": true,
   "levels": [
-    {"width": 25, "height": 15, "seed": 42}
+    {"width": 7, "height": 5, "seed": 42},
+    {"width": 9, "height": 7, "seed": 42},
+    {"width": 10, "height": 4, "seed": 42}
   ]
 }

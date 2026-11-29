@@ -7,9 +7,10 @@ from .highscores import HighScoreStore
 from .maze import load_maze, MazeError
 from .player import Player
 from .level import Level
-from .ghost import Ghost
+from .ghost import Ghost, GreedyGhost
 
 
+SOUNDS_DIR = Path(__file__).resolve().parent.parent / "sounds"
 STATE_MENU = "menu"
 STATE_GAME = "game"
 STATE_HIGHSCORES = "highscores"
@@ -18,6 +19,11 @@ STATE_PAUSE = "pause"
 STATE_NAME = "name"
 MENU_ITEMS = ("Start Game", "View Highscores", "Instructions", "Exit")
 PAUSE_ITEMS = ("Resume", "Return to Main Menu")
+PLAYER_SECONDS_PER_TILE = 0.22
+GHOST_SECONDS_PER_TILE = 0.30
+CHEAT_SPEED_MULTIPLIER = 2.0
+CHEAT_KEYS = frozenset((pygame.K_F1, pygame.K_F2, pygame.K_F3,
+                        pygame.K_F4, pygame.K_F5, pygame.K_F6))
 
 
 class Game:
@@ -39,9 +45,10 @@ class Game:
         self.move_sound = None
         self.select_sound = None
         if self.audio_enabled:
-            audio_dir = Path(__file__).resolve().parent.parent
-            self.move_sound = pygame.mixer.Sound(str(audio_dir / "menu_move.wav"))
-            self.select_sound = pygame.mixer.Sound(str(audio_dir / "menu_select.wav"))
+            self.move_sound = pygame.mixer.Sound(str(
+                SOUNDS_DIR / "menu_move.wav"))
+            self.select_sound = pygame.mixer.Sound(str(
+                SOUNDS_DIR / "menu_select.wav"))
             self.move_sound.set_volume(0.7)
             self.select_sound.set_volume(0.7)
         self.clock = pygame.time.Clock()
@@ -57,10 +64,19 @@ class Game:
         self.result = ""
         self.error_message = ""
         self.cheat_invincible = False
+        self.cheat_ghosts_frozen = False
+        self.cheat_fast = False
+        self.cheat_keys_down: set[int] = set()
         self.highscores = HighScoreStore(config["highscore_filename"])
 
+        self.ghosts = []
+        self.ghost_move_interval = GHOST_SECONDS_PER_TILE
+        self.frightened_remaining = 0.0
+        self.player_invulnerable_remaining = 0.0
         level = config["levels"][0]
-        self.tile_size = min(80, max(24, 1000 // level["width"], 700 // level["height"]))
+        self.tile_size = min(80, max(24,
+                                     1000 // level["width"],
+                                     700 // level["height"]))
         self.display = Display(
             level["width"] * self.tile_size,
             level["height"] * self.tile_size,
@@ -75,7 +91,13 @@ class Game:
         self.score = 0
         self.lives = self.config["lives"]
         self.cheat_invincible = False
+        self.cheat_ghosts_frozen = False
+        self.cheat_fast = False
+        self.cheat_keys_down.clear()
+        self.frightened_remaining = 0.0
+        self.player_invulnerable_remaining = 0.0
         if self.load_level():
+            self._collect_player_item()
             self.state = STATE_GAME
 
     def load_level(self) -> bool:
@@ -85,8 +107,11 @@ class Game:
                 level["width"], level["height"], level["seed"]
             )
             self.level = Level(maze)
+            self.ghosts = [Ghost(spawn) if i % 2 == 0 else GreedyGhost(spawn)
+                           for i, spawn in enumerate(self.level.ghost_spawn)]
             self.player = Player(*self.level.player_spawn,
-                                 self.tile_size / 0.30)
+                                 self.tile_size / PLAYER_SECONDS_PER_TILE,
+                                 maze, self.level)
         except MazeError as exc:
             self.error_message = str(exc)
             self.state = STATE_MENU
@@ -105,9 +130,110 @@ class Game:
             level["height"] * self.tile_size,
             self.tile_size,
         )
+        self._apply_player_speed()
         self.error_message = ""
         self.level_time_remaining = self.config["level_max_time"]
         return True
+
+    def _apply_player_speed(self) -> None:
+        """Apply the speed toggle without compounding the multiplier."""
+        multiplier = CHEAT_SPEED_MULTIPLIER if self.cheat_fast else 1.0
+        self.player.move_speed = (
+            self.tile_size / PLAYER_SECONDS_PER_TILE * multiplier
+        )
+
+    def handle_cheat(self, key: int) -> None:
+        """Apply one evaluation action per key press during gameplay."""
+        if (not self.config["cheat_mode"] or self.state != STATE_GAME
+                or key not in CHEAT_KEYS or key in self.cheat_keys_down):
+            return
+        self.cheat_keys_down.add(key)
+        if key == pygame.K_F1:
+            self.cheat_invincible = not self.cheat_invincible
+        elif key == pygame.K_F2:
+            self._complete_level()
+        elif key == pygame.K_F3:
+            self.cheat_ghosts_frozen = not self.cheat_ghosts_frozen
+        elif key == pygame.K_F4:
+            self.lives += 1
+        elif key == pygame.K_F5:
+            self.cheat_fast = not self.cheat_fast
+            self._apply_player_speed()
+        elif key == pygame.K_F6:
+            self.end_game("LOSE")
+
+    def _collect_player_item(self):
+        item = self.level.collect((self.player.grid_x, self.player.grid_y))
+        if item == "normal":
+            self.score += self.config["points_per_pacgum"]
+        elif item == "super":
+            self.score += self.config["points_per_super_pacgum"]
+            self.frightened_remaining = 6.0
+
+    def _player_distances(self):
+        start = (self.player.grid_x, self.player.grid_y)
+        distances = {start: 0}
+        queue = [start]
+        for position in queue:
+            for neighbor in self.level.neighbors(position):
+                if neighbor not in distances:
+                    distances[neighbor] = distances[position] + 1
+                    queue.append(neighbor)
+        return distances
+
+    def _update_ghosts(self, elapsed):
+        if self.cheat_ghosts_frozen:
+            return
+        distances = self._player_distances()
+        for ghost in self.ghosts:
+            remaining = ghost.update(elapsed)
+            while ghost.active and not ghost.moving:
+                next_cell = ghost.choose_next_cell(
+                    self.level,
+                    distances,
+                    self.frightened_remaining > 0,
+                )
+                if next_cell is None:
+                    break
+                ghost.move_to(next_cell, self.ghost_move_interval)
+                remaining = ghost.update(remaining)
+                if remaining <= 0.0:
+                    break
+
+    def _handle_ghost_collisions(self):
+        for ghost in self.ghosts:
+            if not ghost.active:
+                continue
+            dx = ghost.render_x - self.player.render_x
+            dy = ghost.render_y - self.player.render_y
+            if dx * dx + dy * dy > 0.6 * 0.6:
+                continue
+            if self.frightened_remaining > 0:
+                self.score += self.config["points_per_ghost"]
+                ghost.respawn(2.0)
+                continue
+            if self.cheat_invincible or self.player_invulnerable_remaining > 0:
+                continue
+
+            self.lives -= 1
+            self.player.grid_x, self.player.grid_y = self.level.player_spawn
+            self.player.render_x = float(self.player.grid_x)
+            self.player.render_y = float(self.player.grid_y)
+            self.player.current_direction = None
+            self.player.requested_direction = None
+            self.player.movement_progress = 0.0
+            self.player_invulnerable_remaining = 1.5
+            for reset_ghost in self.ghosts:
+                reset_ghost.reset()
+            break
+
+    def _complete_level(self):
+        if self.level_index + 1 < len(self.config["levels"]):
+            self.level_index += 1
+            if self.load_level():
+                self._collect_player_item()
+            return
+        self.end_game("WIN")
 
     def end_game(self, result):
         self.result = result
@@ -121,10 +247,11 @@ class Game:
     def update_music(self):
         if not self.audio_enabled:
             return
-        track = "ingame_music.ogg" if self.state == STATE_GAME else "background_music.ogg"
+        track = ("ingame_music.ogg" if self.state == STATE_GAME
+                 else "background_music.ogg")
         if track == self.music_track:
             return
-        path = Path(__file__).resolve().parent.parent / track
+        path = SOUNDS_DIR / track
         pygame.mixer.music.load(str(path))
         pygame.mixer.music.set_volume(0.45)
         pygame.mixer.music.play(-1)
@@ -158,13 +285,7 @@ class Game:
             if event.key == pygame.K_ESCAPE:
                 self.pause_selection = 0
                 self.state = STATE_PAUSE
-            if self.config["cheat_mode"]:
-                if event.key == pygame.K_F1:
-                    self.cheat_invincible = not self.cheat_invincible
-                elif event.key == pygame.K_F2:
-                    self.end_game("WIN")
-                elif event.key == pygame.K_F3:
-                    self.end_game("LOSE")
+            self.handle_cheat(event.key)
 
     def handle_pause(self, event):
         if event.type != pygame.KEYDOWN:
@@ -172,10 +293,12 @@ class Game:
         if event.key == pygame.K_ESCAPE:
             self.state = STATE_GAME
         elif event.key in (pygame.K_UP, pygame.K_w):
-            self.pause_selection = (self.pause_selection - 1) % len(PAUSE_ITEMS)
+            self.pause_selection = ((self.pause_selection - 1
+                                     ) % len(PAUSE_ITEMS))
             self.play_ui_sound(self.move_sound)
         elif event.key in (pygame.K_DOWN, pygame.K_s):
-            self.pause_selection = (self.pause_selection + 1) % len(PAUSE_ITEMS)
+            self.pause_selection = ((self.pause_selection + 1
+                                     ) % len(PAUSE_ITEMS))
             self.play_ui_sound(self.move_sound)
         elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
             self.play_ui_sound(self.select_sound)
@@ -195,7 +318,8 @@ class Game:
             self.state = STATE_MENU
         elif event.key == pygame.K_BACKSPACE:
             self.name = self.name[:-1]
-        elif (event.unicode.isascii() and event.unicode.isalnum()) or event.unicode == " ":
+        elif (event.unicode.isascii()
+              and event.unicode.isalnum()) or event.unicode == " ":
             if len(self.name) < 10:
                 self.name += event.unicode
 
@@ -217,15 +341,18 @@ class Game:
             self.display.small_font,
         )
         if self.error_message:
-            self.display.draw_text(self.error_message, self.display.height - 70,
+            self.display.draw_text(self.error_message,
+                                   self.display.height - 70,
                                    self.display.small_font)
         for warning in self.warnings[:2]:
-            self.display.draw_text(warning, self.display.height - 40,
+            self.display.draw_text(warning,
+                                   self.display.height - 40,
                                    self.display.small_font)
 
     def draw_highscores(self):
         self.display.clear()
-        self.display.draw_text("HIGHSCORES", 100, self.display.large_font, YELLOW)
+        self.display.draw_text("HIGHSCORES", 100, self.display.large_font,
+                               YELLOW)
         scores = self.highscores.load()
         if not scores:
             self.display.draw_text("No scores yet", 190)
@@ -241,7 +368,8 @@ class Game:
 
     def draw_instructions(self):
         self.display.clear()
-        self.display.draw_text("INSTRUCTIONS", 100, self.display.large_font, YELLOW)
+        self.display.draw_text("INSTRUCTIONS", 100, self.display.large_font,
+                               YELLOW)
         lines = (
             "Arrow keys: move Pac-Man",
             "Collect gums and super gums",
@@ -249,7 +377,8 @@ class Game:
             "Press ESC during a game to pause",
         )
         for index, line in enumerate(lines):
-            self.display.draw_text(line, 210 + index * 48, self.display.small_font)
+            self.display.draw_text(line, 210 + index * 48,
+                                   self.display.small_font)
         self.display.draw_text("Press ESC to return", self.display.height - 50,
                                self.display.small_font)
 
@@ -271,7 +400,10 @@ class Game:
     def draw_game(self):
         self.display.clear("game")
         self.display.draw_maze(self.maze)
-        self.display.draw_ghosts(self.level.ghost_spawn)
+        self.display.draw_ghosts(
+            self.ghosts,
+            frightened=self.frightened_remaining > 0,
+        )
         self.display.draw_pacgums(self.level.pacgums)
         self.display.draw_super_pacgums(self.level.super_pacgums)
         self.display.draw_player(self.player)
@@ -302,6 +434,10 @@ class Game:
         while self.running:
             frame_time = self.clock.tick(60)
             for event in pygame.event.get():
+                if event.type == pygame.KEYUP:
+                    self.cheat_keys_down.discard(event.key)
+                elif event.type == pygame.WINDOWFOCUSLOST:
+                    self.cheat_keys_down.clear()
                 if event.type == pygame.QUIT:
                     self.running = False
                 elif event.type == pygame.VIDEORESIZE:
@@ -313,7 +449,8 @@ class Game:
                 elif self.state == STATE_PAUSE:
                     self.handle_pause(event)
                 elif self.state in (STATE_HIGHSCORES, STATE_INSTRUCTIONS):
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    if event.type == pygame.KEYDOWN and event.key == (
+                                                            pygame.K_ESCAPE):
                         self.state = STATE_MENU
                 elif self.state == STATE_NAME:
                     self.handle_name(event)
@@ -328,10 +465,22 @@ class Game:
                     self.end_game("LOSE")
                 else:
                     self.player.update(
-                        frame_time, self.maze,
-                        len(self.maze[0]), len(self.maze),
-                        self.tile_size,
+                        frame_time, self.tile_size,
                     )
+                    elapsed = frame_time / 1000
+                    self.player_invulnerable_remaining = max(
+                        0.0, self.player_invulnerable_remaining - elapsed
+                    )
+                    self.frightened_remaining = max(
+                        0.0, self.frightened_remaining - elapsed
+                    )
+                    self._collect_player_item()
+                    self._handle_ghost_collisions()
+                    if self.lives > 0:
+                        self._update_ghosts(elapsed)
+                        self._handle_ghost_collisions()
+                    if self.lives > 0 and self.level.is_complete():
+                        self._complete_level()
 
             if self.state == STATE_GAME:
                 self.draw_game()
@@ -346,5 +495,4 @@ class Game:
             else:
                 self.draw_menu()
             self.display.present()
-        self.display.close()
         pygame.quit()

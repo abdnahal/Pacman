@@ -1,10 +1,9 @@
-import math
 from pathlib import Path
 
-import cv2
 import pygame
 
 
+IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
 BLACK = (0, 0, 0)
 BLUE = (30, 80, 255)
 YELLOW = (255, 220, 0)
@@ -57,26 +56,18 @@ class Display:
         self.mouth_progress = 0.0
         self.mouth_direction = 1
         self.player_frames = self._load_player_frames(tile_size)
-        self.videos = {
-            "menu": self._load_video("menu_background_4k30.mp4"),
-            "game": self._load_video("game_background_4k30.mp4"),
+        self.backgrounds = {
+            "menu": self._load_background("menu_background.png"),
+            "game": self._load_background("game_background.png"),
         }
-        self.video_surfaces = {name: None for name in self.videos}
-        self.video_frames = {name: None for name in self.videos}
-        self.scaled_backgrounds = {name: None for name in self.videos}
-        self.background_window_sizes = {name: None for name in self.videos}
-        self.video_dirty = {name: True for name in self.videos}
+        self.scaled_backgrounds = {name: None
+                                   for name in self.backgrounds}
+        self.background_window_sizes = {name: None
+                                        for name in self.backgrounds}
         self.active_background = "menu"
-        self.video_intervals = {}
-        self.video_frame_steps = {}
-        self.next_video_frame = {name: 0.0 for name in self.videos}
-        for name, video in self.videos.items():
-            fps = video.get(cv2.CAP_PROP_FPS)
-            fps = fps if math.isfinite(fps) and fps > 0 else 30
-            self.video_intervals[name] = 1 / min(fps, 30)
-            self.video_frame_steps[name] = max(
-                1, round(fps * self.video_intervals[name])
-            )
+        self.background = pygame.transform.scale(
+            self.backgrounds[self.active_background], self.window_size
+        )
 
     def resize(self, width, height):
         width = max(320, width)
@@ -86,43 +77,14 @@ class Display:
             self.window_size,
             pygame.RESIZABLE,
         )
-        self.video_dirty = {name: True for name in self.videos}
+        self.background = pygame.transform.scale(
+            self.backgrounds[self.active_background], self.window_size
+        )
 
     def present(self):
         logical_width, logical_height = self.logical_size
         window_width, window_height = self.screen.get_size()
-        name = self.active_background
-        background = self.scaled_backgrounds[name]
-        if (
-            self.video_dirty[name]
-            or background is None
-            or self.background_window_sizes[name]
-            != (window_width, window_height)
-        ):
-            source = self.video_surfaces[name]
-            scale = max(
-                window_width / source.get_width(),
-                window_height / source.get_height(),
-            )
-            background_size = (
-                math.ceil(source.get_width() * scale),
-                math.ceil(source.get_height() * scale),
-            )
-            background = (
-                source
-                if source.get_size() == background_size
-                else pygame.transform.smoothscale(source, background_size)
-            )
-            self.scaled_backgrounds[name] = background
-            self.background_window_sizes[name] = (window_width, window_height)
-            self.video_dirty[name] = False
-        self.screen.blit(
-            background,
-            (
-                (window_width - background.get_width()) // 2,
-                (window_height - background.get_height()) // 2,
-            ),
-        )
+        self.screen.blit(self.background, (0, 0))
 
         scale = min(
             window_width / logical_width,
@@ -135,7 +97,7 @@ class Display:
         if self.scaled_canvas_size != scaled_size:
             self.scaled_canvas = pygame.Surface(scaled_size, pygame.SRCALPHA)
             self.scaled_canvas_size = scaled_size
-        pygame.transform.smoothscale(
+        pygame.transform.scale(
             self.canvas, scaled_size, self.scaled_canvas
         )
         left = (window_width - scaled_size[0]) // 2
@@ -153,17 +115,17 @@ class Display:
         self.scaled_canvas_size = None
         self.maze_surface = None
         self.cached_maze = None
-        self.next_video_frame = {name: 0.0 for name in self.videos}
         self.player_frames = self._load_player_frames(tile_size)
 
     def _load_player_frames(self, tile_size):
-        path = Path(__file__).resolve().parent.parent / "character movement.png"
+        path = IMAGES_DIR / "character movement.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
         except (pygame.error, OSError) as exc:
-            raise OSError(f"Could not load player animation sheet: {path}") from exc
+            raise OSError(f"Could not load player animation sheet: \
+{path}") from exc
 
-        sprite_size = max(1, int(tile_size * 1.2))
+        sprite_size = max(1, int(tile_size * 0.9))
         frames = {}
         for direction, rectangles in PLAYER_FRAME_RECTS.items():
             frames[direction] = []
@@ -171,7 +133,8 @@ class Display:
                 rect = pygame.Rect(bounds)
                 if not sheet.get_rect().contains(rect):
                     raise ValueError(
-                        f"Player frame {direction} is outside animation sheet: {rect}"
+                        f"Player frame {direction} "
+                        f"is outside animation sheet: {rect}"
                     )
                 cropped = sheet.subsurface(rect).copy()
                 scale = min(
@@ -182,7 +145,7 @@ class Display:
                     max(1, round(cropped.get_width() * scale)),
                     max(1, round(cropped.get_height() * scale)),
                 )
-                scaled = pygame.transform.smoothscale(cropped, scaled_size)
+                scaled = pygame.transform.scale(cropped, scaled_size)
                 frame = pygame.Surface(
                     (sprite_size, sprite_size), pygame.SRCALPHA
                 )
@@ -190,42 +153,12 @@ class Display:
                 frames[direction].append(frame)
         return frames
 
-    def _load_video(self, name):
-        path = Path(__file__).resolve().parent.parent / name
-        video = cv2.VideoCapture(str(path))
-        if not video.isOpened():
-            video.release()
-            raise OSError(f"Could not open background video: {path}")
-        return video
-
-    def _draw_video(self, name):
-        now = pygame.time.get_ticks() / 1000
-        if now >= self.next_video_frame[name]:
-            video = self.videos[name]
-            for _ in range(self.video_frame_steps[name]):
-                success = video.grab()
-                if not success:
-                    video.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    success = video.grab()
-                if not success:
-                    raise OSError(
-                        f"Could not read frame from {name} background video"
-                    )
-            success, frame = video.retrieve()
-            if not success:
-                raise OSError(f"Could not read frame from {name} background video")
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            frame_size = (frame.shape[1], frame.shape[0])
-            self.video_surfaces[name] = pygame.image.frombuffer(
-                frame, frame_size, "RGB"
-            )
-            self.video_frames[name] = frame
-            self.video_dirty[name] = True
-            self.next_video_frame[name] = now + self.video_intervals[name]
-
-    def close(self):
-        for video in self.videos.values():
-            video.release()
+    def _load_background(self, name):
+        path = IMAGES_DIR / name
+        try:
+            return pygame.image.load(str(path)).convert()
+        except (pygame.error, OSError) as exc:
+            raise OSError(f"Could not load background image: {path}") from exc
 
     def draw_maze(self, maze):
         if self.maze_surface is None or maze != self.cached_maze:
@@ -402,18 +335,31 @@ class Display:
             pygame.draw.circle(self.canvas, SUPER_PACGUM, center, radius)
             pygame.draw.circle(self.canvas, WHITE, center, max(2, radius // 2))
 
-    def draw_ghosts(self, positions):
+    def draw_ghosts(self, ghosts, frightened=False):
         radius = max(5, int(self.tile_size * 0.38))
-        for index, position in enumerate(positions):
-            center_x, center_y = self._tile_center(position)
-            color = GHOST_COLORS[index % len(GHOST_COLORS)]
+        for index, ghost in enumerate(ghosts):
+            if not ghost.active:
+                continue
+            center_x = round(
+                ghost.render_x * self.tile_size + self.tile_size // 2)
+            center_y = round(
+                ghost.render_y * self.tile_size
+                + HUD_HEIGHT
+                + self.tile_size // 2
+            )
+            color = (
+                (55, 85, 235)
+                if frightened
+                else GHOST_COLORS[index % len(GHOST_COLORS)]
+            )
             pygame.draw.circle(
                 self.canvas, color, (center_x, center_y - radius // 4), radius
             )
             pygame.draw.rect(
                 self.canvas,
                 color,
-                (center_x - radius, center_y - radius // 4, radius * 2, radius),
+                (center_x - radius, center_y - radius // 4,
+                 radius * 2, radius),
             )
             pygame.draw.polygon(self.canvas, color, [
                 (center_x - radius, center_y + radius // 2),
@@ -433,7 +379,7 @@ class Display:
                 )
                 pygame.draw.circle(
                     self.canvas,
-                    BLUE,
+                    BLUE if not frightened else WHITE,
                     (eye_x + max(1, radius // 8), eye_y),
                     max(1, radius // 6),
                 )
@@ -449,7 +395,8 @@ class Display:
 
         direction = PLAYER_DIRECTIONS.get(player.angle)
         if direction is None:
-            raise ValueError(f"Unsupported player direction angle: {player.angle}")
+            raise ValueError(f"Unsupported player direction angle: "
+                             f"{player.angle}")
         frame_index = int(self.mouth_progress >= 0.5)
         frame = self.player_frames[direction][frame_index]
         rect = frame.get_rect(center=(
@@ -469,11 +416,15 @@ class Display:
     def draw_text(self, text, y, font=None, color=WHITE, center=True):
         font = font or self.font
         label = font.render(text, True, color)
-        rect = label.get_rect(center=(self.width // 2, y)) if center else label.get_rect(topleft=(40, y))
+        rect = label.get_rect(center=(self.width // 2, y)
+                              ) if center else label.get_rect(topleft=(40, y))
         self.canvas.blit(label, rect)
         return rect
 
     def clear(self, background="menu"):
-        self.active_background = background
+        if background != self.active_background:
+            self.active_background = background
+            self.background = pygame.transform.scale(
+                self.backgrounds[background], self.screen.get_size()
+            )
         self.canvas.fill((0, 0, 0, 0))
-        self._draw_video(background)

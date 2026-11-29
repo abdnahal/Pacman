@@ -56,8 +56,18 @@ are treated as empty and save failures are reported safely.
 With `"cheat_mode": true`:
 
 - `F1` toggles invincibility.
-- `F2` ends the run with a win.
-- `F3` ends the run with a loss.
+- `F2` completes the current level (the final level ends the run with a win).
+- `F3` toggles ghost freeze, including their respawn countdowns.
+- `F4` adds one life.
+- `F5` toggles double player speed.
+- `F6` ends the run with a loss for testing name entry and highscores.
+
+Cheats work only during gameplay, once per key press. Toggle settings persist
+between levels and reset when starting a new game. Frozen ghosts still collide
+with the player; combine freeze with invincibility to explore safely.
+Invincibility prevents ghost damage but does not disable the level time limit.
+Skipping a level does not award points for its uneaten pellets; normal collection
+at the next spawn still applies. Cheat runs use the existing highscore system.
 
 ## Controls and screens
 
@@ -68,6 +78,9 @@ With `"cheat_mode": true`:
   screen to return to the menu.
 - The in-game HUD shows score, lives, level, and remaining time. The timer
   pauses with the game and reaching zero ends the run.
+- Collecting gums adds points; super gums frighten ghosts temporarily. Ghosts
+  chase Pac-Man, can be eaten while frightened, and cost a life on contact
+  otherwise.
 - After a win or loss, enter a name and press Enter to save the score.
 
 ## Audio
@@ -77,13 +90,11 @@ With `"cheat_mode": true`:
 - The supplied `.mp3`-named music files are WebM audio, so the game uses Ogg
   conversions of those files.
 
-## Video backgrounds
+## Background art
 
-The game uses `menu_background_4k30.mp4` on menus and result screens and
-`game_background_4k30.mp4` during gameplay. These are 30 FPS playback copies
-of `live menu.mp4` and `live background.mp4`, preserving 4K resolution while
-reducing the decoding workload. Both videos loop silently; music is handled
-separately.
+The menu and result screens use `menu_background.png`; gameplay uses
+`game_background.png`. These are original, static fortress-and-arcade-maze
+illustrations. Music is handled separately.
 
 Maze walls use warm stone textures in three nested outer, middle, and inner
 tiers. The maze layout and collision logic are unchanged.
