@@ -5,11 +5,16 @@ import pygame
 
 IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
 BLACK = (0, 0, 0)
-BLUE = (30, 80, 255)
 YELLOW = (255, 220, 0)
 WHITE = (255, 255, 255)
 PACGUM = (255, 220, 190)
 SUPER_PACGUM = (255, 255, 120)
+GHOST_FRAME_RECTS = (
+    ((80, 33, 341, 372), (80, 465, 341, 391)),
+    ((491, 32, 340, 374), (499, 465, 343, 393)),
+    ((900, 33, 378, 376), (899, 468, 378, 389)),
+    ((1339, 35, 345, 386), (1336, 465, 347, 396)),
+)
 PLAYER_FRAME_RECTS = {
     "right": ((197, 48, 203, 191), (427, 48, 202, 191)),
     "left": ((198, 285, 203, 184), (429, 285, 205, 184)),
@@ -21,12 +26,6 @@ STONE_WALL_TIERS = (
     ((126, 87, 58), (61, 42, 30), (195, 151, 106), (83, 56, 38)),
     ((143, 119, 87), (68, 57, 43), (210, 187, 145), (94, 77, 56)),
     ((169, 153, 123), (82, 72, 55), (232, 217, 184), (112, 98, 73)),
-)
-GHOST_COLORS = (
-    (255, 50, 70),
-    (255, 150, 210),
-    (50, 230, 255),
-    (255, 170, 45),
 )
 HUD_HEIGHT = 36
 
@@ -56,6 +55,7 @@ class Display:
         self.mouth_progress = 0.0
         self.mouth_direction = 1
         self.player_frames = self._load_player_frames(tile_size)
+        self.ghost_frames = self._load_ghost_frames(tile_size)
         self.backgrounds = {
             "menu": self._load_background("menu_background.png"),
             "game": self._load_background("game_background.png"),
@@ -116,6 +116,7 @@ class Display:
         self.maze_surface = None
         self.cached_maze = None
         self.player_frames = self._load_player_frames(tile_size)
+        self.ghost_frames = self._load_ghost_frames(tile_size)
 
     def _load_player_frames(self, tile_size):
         path = IMAGES_DIR / "character movement.png"
@@ -152,6 +153,39 @@ class Display:
                 frame.blit(scaled, scaled.get_rect(center=(sprite_size // 2,) * 2))
                 frames[direction].append(frame)
         return frames
+
+    def _load_ghost_frames(self, tile_size):
+        path = IMAGES_DIR / "Titan and Human Chibi Forms.png"
+        try:
+            sheet = pygame.image.load(str(path)).convert_alpha()
+        except (pygame.error, OSError) as exc:
+            raise OSError(f"Could not load ghost character sheet: {path}") from exc
+
+        sprite_size = max(1, int(tile_size * 0.95))
+        frames = []
+        for normal_bounds, frightened_bounds in GHOST_FRAME_RECTS:
+            forms = []
+            for bounds in (normal_bounds, frightened_bounds):
+                rect = pygame.Rect(bounds)
+                if not sheet.get_rect().contains(rect):
+                    raise ValueError(f"Ghost frame is outside character sheet: {rect}")
+                cropped = sheet.subsurface(rect).copy()
+                scale = min(
+                    sprite_size / cropped.get_width(),
+                    sprite_size / cropped.get_height(),
+                )
+                scaled_size = (
+                    max(1, round(cropped.get_width() * scale)),
+                    max(1, round(cropped.get_height() * scale)),
+                )
+                scaled = pygame.transform.scale(cropped, scaled_size)
+                frame = pygame.Surface(
+                    (sprite_size, sprite_size), pygame.SRCALPHA
+                )
+                frame.blit(scaled, scaled.get_rect(center=(sprite_size // 2,) * 2))
+                forms.append(frame)
+            frames.append(tuple(forms))
+        return tuple(frames)
 
     def _load_background(self, name):
         path = IMAGES_DIR / name
@@ -336,7 +370,6 @@ class Display:
             pygame.draw.circle(self.canvas, WHITE, center, max(2, radius // 2))
 
     def draw_ghosts(self, ghosts, frightened=False):
-        radius = max(5, int(self.tile_size * 0.38))
         for index, ghost in enumerate(ghosts):
             if not ghost.active:
                 continue
@@ -347,42 +380,10 @@ class Display:
                 + HUD_HEIGHT
                 + self.tile_size // 2
             )
-            color = (
-                (55, 85, 235)
-                if frightened
-                else GHOST_COLORS[index % len(GHOST_COLORS)]
-            )
-            pygame.draw.circle(
-                self.canvas, color, (center_x, center_y - radius // 4), radius
-            )
-            pygame.draw.rect(
-                self.canvas,
-                color,
-                (center_x - radius, center_y - radius // 4,
-                 radius * 2, radius),
-            )
-            pygame.draw.polygon(self.canvas, color, [
-                (center_x - radius, center_y + radius // 2),
-                (center_x - radius, center_y + radius),
-                (center_x - radius // 2, center_y + radius * 3 // 4),
-                (center_x, center_y + radius),
-                (center_x + radius // 2, center_y + radius * 3 // 4),
-                (center_x + radius, center_y + radius),
-                (center_x + radius, center_y + radius // 2),
-            ])
-
-            eye_y = center_y - radius // 4
-            eye_offset = radius // 2
-            for eye_x in (center_x - eye_offset, center_x + eye_offset):
-                pygame.draw.circle(
-                    self.canvas, WHITE, (eye_x, eye_y), max(2, radius // 3)
-                )
-                pygame.draw.circle(
-                    self.canvas,
-                    BLUE if not frightened else WHITE,
-                    (eye_x + max(1, radius // 8), eye_y),
-                    max(1, radius // 6),
-                )
+            frame = self.ghost_frames[index % len(self.ghost_frames)][
+                int(frightened)
+            ]
+            self.canvas.blit(frame, frame.get_rect(center=(center_x, center_y)))
 
     def draw_player(self, player):
         self.mouth_progress += 0.15 * self.mouth_direction

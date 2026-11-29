@@ -129,4 +129,5 @@ def load_config(filename):
                         config["seed"], f"level {index} seed", warnings)
         safe_levels.append({"width": width, "height": height, "seed": seed})
     config["levels"] = safe_levels
+    print(warnings)
     return config, warnings

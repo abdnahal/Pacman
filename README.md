@@ -103,6 +103,10 @@ The player uses the cardinal-direction frames in `character movement.png`.
 Closed/open frames alternate for up, down, left, and right; diagonal frames are
 ignored.
 
+Ghosts use the four character columns in
+`images/Titan and Human Chibi Forms.png`: the top row is their normal form, and
+the corresponding bottom-row form appears while super-gum frightened.
+
 ## Project structure
 
 - `pac-man.py`: command-line entry point.

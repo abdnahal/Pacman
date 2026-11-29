@@ -400,12 +400,12 @@ class Game:
     def draw_game(self):
         self.display.clear("game")
         self.display.draw_maze(self.maze)
+        self.display.draw_pacgums(self.level.pacgums)
+        self.display.draw_super_pacgums(self.level.super_pacgums)
         self.display.draw_ghosts(
             self.ghosts,
             frightened=self.frightened_remaining > 0,
         )
-        self.display.draw_pacgums(self.level.pacgums)
-        self.display.draw_super_pacgums(self.level.super_pacgums)
         self.display.draw_player(self.player)
         self.display.draw_hud(
             f"Score: {self.score}  Lives: {self.lives}  "
