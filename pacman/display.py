@@ -238,7 +238,11 @@ class Display:
                 top = y * self.tile_size + HUD_HEIGHT
                 tier = self._wall_tier(x, y, cols, rows)
                 if walls == 15:
-                    self._draw_stone_block(surface, left, top, tier)
+                    pygame.draw.rect(
+                        surface,
+                        STONE_WALL_TIERS[tier][0],
+                        pygame.Rect(left, top, self.tile_size, self.tile_size),
+                    )
                 if walls & 1 or (y > 0 and maze[y - 1][x] & 4):
                     self._draw_stone_wall(
                         surface,
@@ -284,18 +288,9 @@ class Display:
         base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
         thickness = max(6, self.tile_size // (4 + tier))
         horizontal = start[1] == end[1]
-        offset = max(1, thickness // 3)
-        shadow_offset = (0, offset) if horizontal else (offset, 0)
-        highlight_offset = (
-            (0, -offset) if horizontal else (-offset, 0)
-        )
-        shadow_start = (
-            start[0] + shadow_offset[0],
-            start[1] + shadow_offset[1],
-        )
-        shadow_end = (
-            end[0] + shadow_offset[0],
-            end[1] + shadow_offset[1],
+        highlight_shift = max(1, thickness // 3)
+        highlight_offset = (0, -highlight_shift) if horizontal else (
+            -highlight_shift, 0
         )
         highlight_start = (
             start[0] + highlight_offset[0],
@@ -305,9 +300,22 @@ class Display:
             end[0] + highlight_offset[0],
             end[1] + highlight_offset[1],
         )
-        pygame.draw.line(
-            surface, shadow, shadow_start, shadow_end, thickness + 2
-        )
+        if horizontal:
+            pygame.draw.line(
+                surface,
+                shadow,
+                (start[0], start[1] + thickness // 2 + 1),
+                (end[0], end[1] + thickness // 2 + 1),
+                thickness + 2,
+            )
+        else:
+            pygame.draw.line(
+                surface,
+                shadow,
+                (start[0] + thickness // 2 + 1, start[1]),
+                (end[0] + thickness // 2 + 1, end[1]),
+                thickness + 2,
+            )
         pygame.draw.line(surface, base, start, end, thickness)
         pygame.draw.line(
             surface,
@@ -354,29 +362,6 @@ class Display:
                     )
                 pygame.draw.rect(surface, highlight, merlon)
                 pygame.draw.rect(surface, base, merlon.inflate(-2, -2))
-
-    def _draw_stone_block(
-        self, surface: pygame.Surface, left: int, top: int, tier: int,
-    ) -> None:
-        base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
-        block = pygame.Rect(left, top, self.tile_size, self.tile_size)
-        inset = max(2, self.tile_size // 10)
-        pygame.draw.rect(surface, shadow, block)
-        pygame.draw.rect(surface, base, block.inflate(-inset * 2, -inset * 2))
-        pygame.draw.line(
-            surface,
-            highlight,
-            (left + inset, top + inset),
-            (left + self.tile_size - inset, top + inset),
-            max(1, inset // 2),
-        )
-        pygame.draw.line(
-            surface,
-            mortar,
-            (left + self.tile_size // 2, top + inset),
-            (left + self.tile_size // 2, top + self.tile_size - inset),
-            max(1, inset // 3),
-        )
 
     def _tile_center(self, position: Position) -> Position:
         x, y = position
