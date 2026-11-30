@@ -2,10 +2,10 @@ install:
 	uv sync
 
 run:
-	uv run python3 -m pacman
+	uv run python3 pac-man.py config.json
 
 debug:
-	uv run python3 -m pdb -m pacman
+	uv run python3 -m pdb pac-man.py config.json
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

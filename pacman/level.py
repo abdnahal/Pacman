@@ -5,7 +5,12 @@ from collections import deque
 
 
 class Level:
+    """Own maze traversal rules, spawn positions, and remaining pellets."""
     def __init__(self, maze: MazeGrid) -> None:
+        """Validate the maze and populate reachable cells and collectibles.
+
+        Raise MazeError for malformed cells or insufficient spawn positions.
+        """
         self.maze = maze
         if not self.maze:
             raise MazeError("Empty Maze!")
@@ -28,16 +33,19 @@ class Level:
         self.pacgums: set[Position] = (self.reachable - self.super_pacgums)
 
     def in_bounds(self, position: Position) -> bool:
+        """Return whether an (x, y) position lies inside the maze."""
         x, y = position
         return 0 <= x < self.width and 0 <= y < self.height
 
     def is_walk(self, position: Position) -> bool:
+        """Return whether a position is in bounds and not fully enclosed."""
         if not self.in_bounds(position):
             return False
         x, y = position
         return True if self.maze[y][x] != 15 else False
 
     def can_move(self, position: Position, direction: Direction) -> bool:
+        """Return whether both sides of a neighboring passage are open."""
         if not self.in_bounds(position) or not self.is_walk(position):
             return False
         x, y = position
@@ -54,6 +62,7 @@ class Level:
         return True
 
     def neighbors(self, position: Position) -> List[Position]:
+        """Return the neighboring positions reachable in one legal move."""
         jiran = []
         for direction in Direction:
             if self.can_move(position, direction):
@@ -63,6 +72,10 @@ class Level:
         return jiran
 
     def reachable_from(self, start: Position) -> set[Position]:
+        """Find reachable positions with breadth-first search.
+
+        Return an empty set when the starting position is not walkable.
+        """
         if not self.is_walk(start):
             return set()
 
@@ -78,6 +91,10 @@ class Level:
         return visited
 
     def _get_corners(self) -> List[Position]:
+        """Choose four distinct reachable spawns near the maze corners.
+
+        Exclude the player spawn and leave the reachable set unchanged.
+        """
         targets = [
             (0, 0),
             (self.width - 1, 0),
@@ -101,6 +118,7 @@ class Level:
         return corners
 
     def collect(self, position: Position) -> str | None:
+        """Remove a pellet and return 'normal', 'super', or None."""
         if position in self.pacgums:
             self.pacgums.remove(position)
             return "normal"
@@ -110,10 +128,12 @@ class Level:
         return None
 
     def is_complete(self) -> bool:
+        """Return whether all normal and super pellets have been eaten."""
         return (not self.super_pacgums and not self.pacgums)
 
     @staticmethod
     def _find_center_spawn(maze: MazeGrid) -> Position:
+        """Choose the open cell nearest the center, or raise MazeError."""
         height = len(maze)
         width = len(maze[0])
         center_x = width // 2

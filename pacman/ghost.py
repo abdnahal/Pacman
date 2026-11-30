@@ -138,7 +138,7 @@ class GreedyGhost(Ghost):
         if not candidates:
             return None
         close = [position for position in candidates
-                 if distances[position] <= 3]
+                 if distances[position] <= 4]
         if close:
             return choice(close)
         return choice(candidates)
