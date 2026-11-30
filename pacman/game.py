@@ -27,7 +27,7 @@ CHEAT_KEYS = frozenset((pygame.K_F1, pygame.K_F2, pygame.K_F3,
                         pygame.K_F4, pygame.K_F5, pygame.K_F6))
 
 
-class Game:
+class  Game:
     def __init__(self, config: GameConfig, warnings: list[str]) -> None:
         pygame.init()
         pygame.key.set_repeat(400, 50)
