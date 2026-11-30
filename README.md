@@ -92,9 +92,9 @@ at the next spawn still applies. Cheat runs use the existing highscore system.
 
 ## Background art
 
-The menu and result screens use `menu_background.png`; gameplay uses
-`game_background.png`. These are original, static fortress-and-arcade-maze
-illustrations. Music is handled separately.
+The menu and result screens use `images/empty background.png` with gold,
+stone-framed buttons, panels, and matching serif text; gameplay uses
+`images/game_background.png`. Music is handled separately.
 
 Maze walls use warm stone textures in three nested outer, middle, and inner
 tiers. The maze layout and collision logic are unchanged.
@@ -102,6 +102,10 @@ tiers. The maze layout and collision logic are unchanged.
 The player uses the cardinal-direction frames in `character movement.png`.
 Closed/open frames alternate for up, down, left, and right; diagonal frames are
 ignored.
+
+Ghosts use the four character columns in
+`images/Titan and Human Chibi Forms.png`: the top row is their normal form, and
+the corresponding bottom-row form appears while super-gum frightened.
 
 ## Project structure
 
