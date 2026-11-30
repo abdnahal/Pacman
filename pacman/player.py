@@ -1,6 +1,6 @@
 import pygame
 from .level import Level
-from .types import Direction, MazeGrid
+from .types import Direction, MazeGrid, Position
 
 
 DIRECTIONS = {
@@ -12,9 +12,11 @@ DIRECTIONS = {
 
 
 class Player:
+    """Track buffered input and continuous movement through the maze."""
     def __init__(
         self, x: int, y: int, move_speed: float, maze: MazeGrid, level: Level,
     ) -> None:
+        """Initialize grid and drawing positions with a speed in pixels/s."""
         self.grid_x = x
         self.grid_y = y
         self.render_x = float(x)
@@ -28,10 +30,17 @@ class Player:
         self.level = level
 
     def set_direction(self, key: int) -> None:
+        """Remember a requested direction when an arrow key is pressed."""
         if key in DIRECTIONS:
             self.requested_direction = DIRECTIONS[key]
 
-    def update(self, frame_time: int, tile_size: int) -> None:
+    def update(self, frame_time: int, tile_size: int) -> list[Position]:
+        """Advance movement using elapsed milliseconds and tile size.
+
+        Apply buffered turns at cell centers and allow mid-passage reversal.
+        Update fractional drawing coordinates after consuming the movement.
+        """
+        arrivals = []
         if (self.current_direction is not None
                 and self.requested_direction is not None):
             current_dx, current_dy = self.current_direction.delta
@@ -68,6 +77,7 @@ class Player:
                 self.grid_x += dx
                 self.grid_y += dy
                 self.movement_progress = 0.0
+                arrivals.append((self.grid_x, self.grid_y))
                 if (self.requested_direction is not None
                     and self.level.can_move(
                         (self.grid_x, self.grid_y), self.requested_direction
@@ -94,3 +104,4 @@ class Player:
                 self.angle = 270
             self.render_x = self.grid_x + dx * self.movement_progress
             self.render_y = self.grid_y + dy * self.movement_progress
+        return arrivals

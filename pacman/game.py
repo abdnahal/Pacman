@@ -27,8 +27,10 @@ CHEAT_KEYS = frozenset((pygame.K_F1, pygame.K_F2, pygame.K_F3,
                         pygame.K_F4, pygame.K_F5, pygame.K_F6))
 
 
-class  Game:
+class Game:
+    """Coordinate screens, input, movement, scoring, and level progression."""
     def __init__(self, config: GameConfig, warnings: list[str]) -> None:
+        """Initialize the application in the menu without loading a level."""
         pygame.init()
         pygame.key.set_repeat(400, 50)
         pygame.display.set_caption("Pac-Man")
@@ -88,6 +90,7 @@ class  Game:
         self.player: Player | None = None
 
     def start_game(self) -> None:
+        """Reset the run and enter gameplay after loading the first level."""
         self.level_index = 0
         self.score = 0
         self.lives = self.config["lives"]
@@ -102,6 +105,10 @@ class  Game:
             self.state = STATE_GAME
 
     def load_level(self) -> bool:
+        """Create the current maze, actors, display sizing, and countdown.
+
+        Return False and show a menu error if maze preparation fails.
+        """
         level = self.config["levels"][self.level_index]
         try:
             maze, entry, _ = load_maze(
@@ -164,10 +171,15 @@ class  Game:
         elif key == pygame.K_F6:
             self.end_game("LOSE")
 
-    def _collect_player_item(self) -> None:
+    def _collect_player_item(self,
+                             position: Position | None = None) -> None:
+        """Collect at the player grid position and apply score or power."""
         assert self.level is not None
         assert self.player is not None
-        item = self.level.collect((self.player.grid_x, self.player.grid_y))
+
+        if position is None:
+            position = (self.player.grid_x, self.player.grid_y)
+        item = self.level.collect(position)
         if item == "normal":
             self.score += self.config["points_per_pacgum"]
         elif item == "super":
@@ -175,6 +187,7 @@ class  Game:
             self.frightened_remaining = 6.0
 
     def _player_distances(self) -> dict[Position, int]:
+        """Compute shortest corridor distances from the player with BFS."""
         assert self.level is not None
         assert self.player is not None
         start = (self.player.grid_x, self.player.grid_y)
@@ -188,6 +201,11 @@ class  Game:
         return distances
 
     def _update_ghosts(self, elapsed: float) -> None:
+        """Advance ghost movement and respawn delays by elapsed seconds.
+
+        Share one distance map and consume leftover time across cell moves.
+        Skip movement and respawn timers while the freeze cheat is active.
+        """
         assert self.level is not None
         if self.cheat_ghosts_frozen:
             return
@@ -208,6 +226,11 @@ class  Game:
                     break
 
     def _handle_ghost_collisions(self) -> None:
+        """Resolve nearby ghosts using fractional positions.
+
+        Award points for edible ghosts or remove one unprotected life.
+        After damage, reset actors and grant brief player invulnerability.
+        """
         assert self.level is not None
         assert self.player is not None
         for ghost in self.ghosts:
@@ -237,6 +260,7 @@ class  Game:
             break
 
     def _complete_level(self) -> None:
+        """Keep score and lives when advancing, or declare final victory."""
         if self.level_index + 1 < len(self.config["levels"]):
             self.level_index += 1
             if self.load_level():
@@ -245,15 +269,18 @@ class  Game:
         self.end_game("WIN")
 
     def end_game(self, result: str) -> None:
+        """Record the outcome and switch to final-score name entry."""
         self.result = result
         self.name = ""
         self.state = STATE_NAME
 
     def play_ui_sound(self, sound: pygame.mixer.Sound | None) -> None:
+        """Play a menu sound when audio initialization supplied one."""
         if sound is not None:
             sound.play()
 
     def update_music(self) -> None:
+        """Switch between gameplay and menu music only when necessary."""
         if not self.audio_enabled:
             return
         track = ("ingame_music.ogg" if self.state == STATE_GAME
@@ -267,6 +294,7 @@ class  Game:
         self.music_track = track
 
     def handle_menu(self, event: pygame.event.Event) -> None:
+        """Navigate or activate main-menu options on key presses."""
         if event.type != pygame.KEYDOWN:
             return
         if event.key in (pygame.K_UP, pygame.K_w):
@@ -289,6 +317,7 @@ class  Game:
             self.running = False
 
     def handle_game(self, event: pygame.event.Event) -> None:
+        """Route gameplay keys to movement, pause, and evaluation cheats."""
         assert self.player is not None
         if event.type == pygame.KEYDOWN:
             self.player.set_direction(event.key)
@@ -298,6 +327,7 @@ class  Game:
             self.handle_cheat(event.key)
 
     def handle_pause(self, event: pygame.event.Event) -> None:
+        """Navigate the pause menu, resume, or return to the main menu."""
         if event.type != pygame.KEYDOWN:
             return
         if event.key == pygame.K_ESCAPE:
@@ -319,12 +349,17 @@ class  Game:
                 self.menu_selection = 0
 
     def handle_name(self, event: pygame.event.Event) -> None:
+        """Edit the score name and save a nonempty name on Enter."""
         if event.type != pygame.KEYDOWN:
             return
         if event.key == pygame.K_RETURN:
             self.play_ui_sound(self.select_sound)
-            if self.name.strip():
-                self.highscores.add(self.name.strip(), self.score)
+            name = self.name.strip()
+            self.error_message = ""
+            if name and not self.highscores.add(name, self.score):
+                self.error_message = (
+                    "Could not save your score. Check the score file."
+                )
             self.state = STATE_MENU
         elif event.key == pygame.K_BACKSPACE:
             self.name = self.name[:-1]
@@ -334,6 +369,7 @@ class  Game:
                 self.name += event.unicode
 
     def draw_menu(self) -> None:
+        """Draw menu options and configuration or loading messages."""
         self.display.clear()
         self.display.draw_menu_title("PAC-MAN", "Defend the walls")
         first_button_y = int(self.display.height * 0.47)
@@ -367,6 +403,7 @@ class  Game:
             )
 
     def draw_highscores(self) -> None:
+        """Draw the top ten saved scores or an empty-board message."""
         self.display.clear()
         self.display.draw_menu_title("HIGHSCORES", "Top ten survivors")
         panel = pygame.Rect(
@@ -424,6 +461,7 @@ class  Game:
         )
 
     def draw_instructions(self) -> None:
+        """Draw the controls and basic rules with a return hint."""
         self.display.clear()
         self.display.draw_menu_title("INSTRUCTIONS", "Know your mission")
         panel = pygame.Rect(
@@ -454,6 +492,7 @@ class  Game:
         )
 
     def draw_pause(self) -> None:
+        """Draw resume and main-menu options without advancing gameplay."""
         self.display.clear()
         self.display.draw_menu_title("PAUSED", "Take a breath, soldier")
         first_button_y = int(self.display.height * 0.48)
@@ -473,6 +512,7 @@ class  Game:
         )
 
     def draw_game(self) -> None:
+        """Draw the maze, remaining items, actors, and gameplay statistics."""
         assert self.maze is not None
         assert self.level is not None
         assert self.player is not None
@@ -492,6 +532,7 @@ class  Game:
         )
 
     def draw_name(self) -> None:
+        """Draw the final result, score, and player-name entry prompt."""
         self.display.clear()
         self.display.draw_menu_title(
             "VICTORY!" if self.result == "WIN" else "GAME OVER",
@@ -532,6 +573,11 @@ class  Game:
         )
 
     def run(self) -> None:
+        """Process input, update active gameplay, and present each frame.
+
+        Use milliseconds for player motion and seconds for gameplay timers.
+        Keep input and drawing active while gameplay is paused; quit on exit.
+        """
         while self.running:
             frame_time = self.clock.tick(60)
             for event in pygame.event.get():
@@ -567,9 +613,6 @@ class  Game:
                 if self.level_time_remaining == 0 or self.lives <= 0:
                     self.end_game("LOSE")
                 else:
-                    self.player.update(
-                        frame_time, self.tile_size,
-                    )
                     elapsed = frame_time / 1000
                     self.player_invulnerable_remaining = max(
                         0.0, self.player_invulnerable_remaining - elapsed
@@ -577,7 +620,9 @@ class  Game:
                     self.frightened_remaining = max(
                         0.0, self.frightened_remaining - elapsed
                     )
-                    self._collect_player_item()
+                    arrivals = self.player.update(frame_time, self.tile_size)
+                    for position in arrivals:
+                        self._collect_player_item(position)
                     self._handle_ghost_collisions()
                     if self.lives > 0:
                         self._update_ghosts(elapsed)

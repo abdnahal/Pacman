@@ -4,6 +4,7 @@ from .types import MazeGrid, Position
 
 
 class MazeError(Exception):
+    """Report maze loading or validation failures to the game."""
     pass
 
 

@@ -1,16 +1,17 @@
 import json
-import re
 from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 
 class LevelConfig(TypedDict):
+    """Store validated dimensions and a generation seed for one level."""
     width: int
     height: int
     seed: int
 
 
 class GameConfig(TypedDict):
+    """Describe the validated settings consumed by the game."""
     highscore_filename: str
     lives: int
     pacgum: int
@@ -44,15 +45,13 @@ DEFAULTS: GameConfig = {
 
 
 def _strip_comments(text: str) -> str:
+    """Remove supported line comments while preserving JSON strings."""
     lines = []
     for line in text.splitlines():
-        line = re.sub(r"\s+//.*$", "", line)
-        if line.lstrip().startswith("#"):
-            continue
         in_string = False
         escaped = False
         result = []
-        for char in line:
+        for index, char in enumerate(line):
             if escaped:
                 result.append(char)
                 escaped = False
@@ -62,7 +61,9 @@ def _strip_comments(text: str) -> str:
             elif char == '"':
                 in_string = not in_string
                 result.append(char)
-            elif char == "#" and not in_string:
+            elif not in_string and (
+                char == "#" or line.startswith("//", index)
+            ):
                 break
             else:
                 result.append(char)
@@ -74,6 +75,10 @@ def _integer(
     value: object, minimum: int, maximum: int, default: int,
     name: str, warnings: list[str],
 ) -> int:
+    """Validate an integer, clamp its range, and record any correction.
+
+    Reject booleans and non-integers by returning the supplied default.
+    """
     if isinstance(value, bool) or not isinstance(value, int):
         warnings.append(f"{name}: invalid integer; using {default}")
         return default
@@ -87,23 +92,34 @@ def _integer(
 
 
 def load_config(filename: str) -> tuple[GameConfig, list[str]]:
+    """Load JSON settings and return validated values with warnings.
+
+    Apply defaults and clamp invalid values without changing DEFAULTS.
+    Raise ValueError when the configuration has an unsupported extension.
+    """
     warnings: list[str] = []
     raw: Any
     path = Path(filename)
+    if path.suffix.lower() != ".json":
+        raise ValueError("Configuration file must have a .json extension")
     if not path.is_file():
         warnings.append(
             f"Configuration file '{filename}' was not found; "
             "using safe defaults"
         )
         raw = {}
-    elif path.suffix.lower() != ".json":
-        raise ValueError("Configuration file must have a .json extension")
     else:
         try:
             raw = json.loads(_strip_comments(path.read_text(encoding="utf-8")))
         except json.JSONDecodeError as exc:
             warnings.append(
                 f"Invalid JSON in '{filename}' (line {exc.lineno}); "
+                "using safe defaults"
+            )
+            raw = {}
+        except UnicodeDecodeError:
+            warnings.append(
+                f"Configuration file '{filename}' is not valid UTF-8; "
                 "using safe defaults"
             )
             raw = {}
@@ -119,6 +135,13 @@ def load_config(filename: str) -> tuple[GameConfig, list[str]]:
             "Configuration root must be an object; using safe defaults"
         )
         raw = {}
+
+    missing = sorted(DEFAULTS.keys() - raw.keys())
+    if missing:
+        warnings.append(
+            f"Missing configuration keys: {', '.join(missing)}; "
+            "using defaults"
+        )
 
     config = DEFAULTS.copy()
     config["highscore_filename"] = raw.get(
@@ -158,6 +181,8 @@ def load_config(filename: str) -> tuple[GameConfig, list[str]]:
     if not isinstance(levels, list) or not levels:
         warnings.append("levels: invalid level array; using one safe level")
         levels = DEFAULTS["levels"]
+    if len(levels) > 20:
+        warnings.append("levels: more than 20 entries; keeping the first 20")
 
     safe_levels: list[LevelConfig] = []
     for index, level in enumerate(levels[:20], start=1):
@@ -166,6 +191,12 @@ def load_config(filename: str) -> tuple[GameConfig, list[str]]:
                 f"level {index}: invalid object; using safe level values"
             )
             level = {}
+        missing_level_keys = sorted({"width", "height", "seed"} - level.keys())
+        if missing_level_keys:
+            warnings.append(
+                f"level {index}: missing {', '.join(missing_level_keys)}; "
+                "using default dimensions or the global seed"
+            )
         width = _integer(level.get("width", 25), 10, 100, 25,
                          f"level {index} width", warnings)
         height = _integer(level.get("height", 15), 10, 100, 15,

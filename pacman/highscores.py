@@ -5,15 +5,22 @@ from typing import TypedDict, TypeGuard
 
 
 class HighScoreEntry(TypedDict):
+    """Store a validated player name and non-negative score."""
     name: str
     score: int
 
 
 class HighScoreStore:
+    """Read and write the ten highest scores in a JSON file."""
     def __init__(self, filename: str) -> None:
+        """Remember the score file path without opening or creating it."""
         self.path = Path(filename)
 
     def load(self) -> list[HighScoreEntry]:
+        """Return up to ten valid scores, sorted from highest to lowest.
+
+        Treat missing, unreadable, or malformed JSON files as empty.
+        """
         if not self.path.is_file():
             return []
         try:
@@ -33,11 +40,12 @@ class HighScoreStore:
                                        "score": score})
             scores.sort(key=lambda item: item["score"], reverse=True)
             return scores[:10]
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return []
 
     @staticmethod
     def valid_name(name: object) -> TypeGuard[str]:
+        """Accept one to ten ASCII letters, digits, or spaces."""
         return (
             isinstance(name, str)
             and 0 < len(name) <= 10
@@ -45,6 +53,10 @@ class HighScoreStore:
         )
 
     def add(self, name: str, score: int) -> bool:
+        """Save a validated score and return whether writing succeeded.
+
+        Trim the name and retain only the ten highest entries.
+        """
         name = name.strip()
         if not self.valid_name(name):
             return False

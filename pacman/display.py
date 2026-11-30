@@ -37,7 +37,9 @@ Color = tuple[int, int, int] | tuple[int, int, int, int]
 
 
 class Display:
+    """Prepare assets and draw game screens on a resizable display."""
     def __init__(self, width: int, height: int, tile_size: int) -> None:
+        """Create drawing surfaces, fonts, and sprites at the tile size."""
         self.width = width
         self.height = height + HUD_HEIGHT
         self.tile_size = tile_size
@@ -80,6 +82,7 @@ class Display:
         )
 
     def resize(self, width: int, height: int) -> None:
+        """Resize the window and background while keeping logical geometry."""
         width = max(320, width)
         height = max(240, height)
         self.window_size = (width, height)
@@ -92,6 +95,7 @@ class Display:
         )
 
     def present(self) -> None:
+        """Scale and center the canvas over the background, then display it."""
         logical_width, logical_height = self.logical_size
         window_width, window_height = self.screen.get_size()
         self.screen.blit(self.background, (0, 0))
@@ -119,6 +123,7 @@ class Display:
     def set_logical_size(
         self, width: int, height: int, tile_size: int,
     ) -> None:
+        """Resize the game canvas and rebuild size-dependent assets."""
         self.width = width
         self.height = height + HUD_HEIGHT
         self.tile_size = tile_size
@@ -134,6 +139,10 @@ class Display:
     def _load_player_frames(
         self, tile_size: int,
     ) -> dict[str, list[pygame.Surface]]:
+        """Crop and scale directional player poses from the sprite sheet.
+
+        Return frames indexed by direction; reject out-of-bounds crops.
+        """
         path = IMAGES_DIR / "character movement.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
@@ -174,6 +183,7 @@ class Display:
     def _load_ghost_frames(
         self, tile_size: int,
     ) -> tuple[tuple[pygame.Surface, ...], ...]:
+        """Load normal and frightened frames for each ghost appearance."""
         path = IMAGES_DIR / "Titan and Human Chibi Forms.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
@@ -213,6 +223,7 @@ class Display:
         return tuple(frames)
 
     def _load_background(self, name: str) -> pygame.Surface:
+        """Load an opaque background image or report its failing path."""
         path = IMAGES_DIR / name
         try:
             return pygame.image.load(str(path)).convert()
@@ -220,6 +231,7 @@ class Display:
             raise OSError(f"Could not load background image: {path}") from exc
 
     def draw_maze(self, maze: MazeGrid) -> None:
+        """Draw the cached maze image, rebuilding it when the maze changes."""
         if self.maze_surface is None or maze != self.cached_maze:
             self.maze_surface = pygame.Surface(
                 self.logical_size, pygame.SRCALPHA
@@ -229,6 +241,7 @@ class Display:
         self.canvas.blit(self.maze_surface, (0, 0))
 
     def _render_maze(self, maze: MazeGrid, surface: pygame.Surface) -> None:
+        """Draw solid cells and shared corridor walls onto a surface."""
         rows = len(maze)
         cols = len(maze[0]) if rows else 0
         for y in range(rows):
@@ -273,6 +286,7 @@ class Display:
                     )
 
     def _wall_tier(self, x: int, y: int, cols: int, rows: int) -> int:
+        """Choose an outer, middle, or inner palette from edge distance."""
         depth = min(x, y, cols - 1 - x, rows - 1 - y)
         max_depth = max(1, min(cols, rows) // 2)
         if depth * 3 < max_depth:
@@ -285,6 +299,7 @@ class Display:
         self, surface: pygame.Surface, start: Position, end: Position,
         tier: int,
     ) -> None:
+        """Draw a wall segment with shadows, highlights, and mortar."""
         base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
         thickness = max(6, self.tile_size // (4 + tier))
         horizontal = start[1] == end[1]
@@ -363,7 +378,32 @@ class Display:
                 pygame.draw.rect(surface, highlight, merlon)
                 pygame.draw.rect(surface, base, merlon.inflate(-2, -2))
 
+    def _draw_stone_block(
+        self, surface: pygame.Surface, left: int, top: int, tier: int,
+    ) -> None:
+        """Draw a filled maze cell using the selected stone palette."""
+        base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
+        block = pygame.Rect(left, top, self.tile_size, self.tile_size)
+        inset = max(2, self.tile_size // 10)
+        pygame.draw.rect(surface, shadow, block)
+        pygame.draw.rect(surface, base, block.inflate(-inset * 2, -inset * 2))
+        pygame.draw.line(
+            surface,
+            highlight,
+            (left + inset, top + inset),
+            (left + self.tile_size - inset, top + inset),
+            max(1, inset // 2),
+        )
+        pygame.draw.line(
+            surface,
+            mortar,
+            (left + self.tile_size // 2, top + inset),
+            (left + self.tile_size // 2, top + self.tile_size - inset),
+            max(1, inset // 3),
+        )
+
     def _tile_center(self, position: Position) -> Position:
+        """Convert a grid position to canvas pixels below the HUD."""
         x, y = position
         return (
             x * self.tile_size + self.tile_size // 2,
@@ -371,6 +411,7 @@ class Display:
         )
 
     def draw_pacgums(self, positions: Iterable[Position]) -> None:
+        """Draw a small dot at each remaining normal-pellet position."""
         radius = max(2, self.tile_size // 10)
         for position in positions:
             pygame.draw.circle(
@@ -378,6 +419,7 @@ class Display:
             )
 
     def draw_super_pacgums(self, positions: Iterable[Position]) -> None:
+        """Draw a highlighted large dot at each power-pellet position."""
         radius = max(4, self.tile_size // 5)
         for position in positions:
             center = self._tile_center(position)
@@ -387,6 +429,7 @@ class Display:
     def draw_ghosts(
         self, ghosts: Sequence[Ghost], frightened: bool = False,
     ) -> None:
+        """Draw active ghosts at fractional positions in the chosen form."""
         for index, ghost in enumerate(ghosts):
             if not ghost.active:
                 continue
@@ -405,6 +448,7 @@ class Display:
             )
 
     def draw_player(self, player: Player) -> None:
+        """Advance the pose animation and draw the player facing movement."""
         self.mouth_progress += 0.15 * self.mouth_direction
         if self.mouth_progress > 1.0:
             self.mouth_progress = 1.0
@@ -430,6 +474,7 @@ class Display:
         self.canvas.blit(frame, rect)
 
     def draw_hud(self, text: str) -> None:
+        """Draw evenly spaced statistics from a double-space-separated line."""
         pygame.draw.rect(
             self.canvas,
             (42, 28, 26, 242),
@@ -464,6 +509,7 @@ class Display:
                 )
 
     def draw_menu_title(self, title: str, subtitle: str) -> None:
+        """Draw a centered title, shadow, divider, and subtitle."""
         title_image = self.menu_title_font.render(title, True, (255, 216, 154))
         title_rect = title_image.get_rect(
             center=(self.width // 2, int(self.height * 0.29))
@@ -489,6 +535,7 @@ class Display:
         )
 
     def draw_menu_panel(self, rect: pygame.Rect) -> None:
+        """Draw a rounded panel with a shadow and inset border."""
         rect = pygame.Rect(rect)
         pygame.draw.rect(
             self.canvas,
@@ -518,6 +565,10 @@ class Display:
         self, text: str, x: int, y: int, font: pygame.font.Font | None = None,
         color: Color = (239, 216, 187), center: bool = True,
     ) -> pygame.Rect:
+        """Draw shadowed text at a center or top-left anchor.
+
+        Return the rectangle occupied by the foreground text.
+        """
         font = font or self.menu_text_font
         image = font.render(text, True, color)
         rect = image.get_rect()
@@ -533,6 +584,7 @@ class Display:
     def draw_menu_button(
         self, text: str, center_y: int, selected: bool = False,
     ) -> None:
+        """Draw a labeled menu button, highlighting it when selected."""
         width = int(self.width * 0.58)
         height = max(42, int(self.height * 0.075))
         rect = pygame.Rect(
@@ -602,6 +654,7 @@ class Display:
         self, text: str, y: int, font: pygame.font.Font | None = None,
         color: Color = WHITE, center: bool = True,
     ) -> pygame.Rect:
+        """Draw text at the requested height and return its rectangle."""
         font = font or self.font
         label = font.render(text, True, color)
         rect = label.get_rect(center=(self.width // 2, y)
@@ -610,6 +663,7 @@ class Display:
         return rect
 
     def clear(self, background: str = "menu") -> None:
+        """Clear the canvas to transparency and select its background."""
         if background != self.active_background:
             self.active_background = background
             self.background = pygame.transform.scale(
