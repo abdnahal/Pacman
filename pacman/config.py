@@ -1,9 +1,35 @@
 import json
 import re
 from pathlib import Path
+from typing import Any, Literal, TypedDict
 
 
-DEFAULTS = {
+class LevelConfig(TypedDict):
+    width: int
+    height: int
+    seed: int
+
+
+class GameConfig(TypedDict):
+    highscore_filename: str
+    lives: int
+    pacgum: int
+    points_per_pacgum: int
+    points_per_super_pacgum: int
+    points_per_ghost: int
+    seed: int
+    level_max_time: int
+    cheat_mode: bool
+    levels: list[LevelConfig]
+
+
+IntegerKey = Literal[
+    "lives", "pacgum", "points_per_pacgum", "points_per_super_pacgum",
+    "points_per_ghost", "seed", "level_max_time",
+]
+
+
+DEFAULTS: GameConfig = {
     "highscore_filename": "highscores.json",
     "lives": 3,
     "pacgum": 42,
@@ -17,7 +43,7 @@ DEFAULTS = {
 }
 
 
-def _strip_comments(text):
+def _strip_comments(text: str) -> str:
     lines = []
     for line in text.splitlines():
         line = re.sub(r"\s+//.*$", "", line)
@@ -44,7 +70,10 @@ def _strip_comments(text):
     return "\n".join(lines)
 
 
-def _integer(value, minimum, maximum, default, name, warnings):
+def _integer(
+    value: object, minimum: int, maximum: int, default: int,
+    name: str, warnings: list[str],
+) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         warnings.append(f"{name}: invalid integer; using {default}")
         return default
@@ -57,11 +86,15 @@ def _integer(value, minimum, maximum, default, name, warnings):
     return value
 
 
-def load_config(filename):
-    warnings = []
+def load_config(filename: str) -> tuple[GameConfig, list[str]]:
+    warnings: list[str] = []
+    raw: Any
     path = Path(filename)
     if not path.is_file():
-        warnings.append(f"Configuration file '{filename}' was not found; using safe defaults")
+        warnings.append(
+            f"Configuration file '{filename}' was not found; "
+            "using safe defaults"
+        )
         raw = {}
     elif path.suffix.lower() != ".json":
         raise ValueError("Configuration file must have a .json extension")
@@ -70,28 +103,37 @@ def load_config(filename):
             raw = json.loads(_strip_comments(path.read_text(encoding="utf-8")))
         except json.JSONDecodeError as exc:
             warnings.append(
-                f"Invalid JSON in '{filename}' (line {exc.lineno}); using safe defaults"
+                f"Invalid JSON in '{filename}' (line {exc.lineno}); "
+                "using safe defaults"
             )
             raw = {}
         except OSError as exc:
-            warnings.append(f"Could not read '{filename}' ({exc.strerror}); using safe defaults")
+            warnings.append(
+                f"Could not read '{filename}' ({exc.strerror}); "
+                "using safe defaults"
+            )
             raw = {}
 
     if not isinstance(raw, dict):
-        warnings.append("Configuration root must be an object; using safe defaults")
+        warnings.append(
+            "Configuration root must be an object; using safe defaults"
+        )
         raw = {}
 
-    config = {}
+    config = DEFAULTS.copy()
     config["highscore_filename"] = raw.get(
         "highscore_filename", DEFAULTS["highscore_filename"]
     )
-    if not isinstance(config["highscore_filename"], str) or not config["highscore_filename"].strip():
-        warnings.append("highscore_filename: invalid value; using highscores.json")
+    if (not isinstance(config["highscore_filename"], str)
+            or not config["highscore_filename"].strip()):
+        warnings.append(
+            "highscore_filename: invalid value; using highscores.json"
+        )
         config["highscore_filename"] = "highscores.json"
     else:
         config["highscore_filename"] = config["highscore_filename"].strip()
 
-    integer_keys = (
+    integer_keys: tuple[tuple[IntegerKey, int, int], ...] = (
         ("lives", 1, 99),
         ("pacgum", 0, 10000),
         ("points_per_pacgum", 0, 100000),
@@ -102,7 +144,8 @@ def load_config(filename):
     )
     for key, minimum, maximum in integer_keys:
         config[key] = _integer(
-            raw.get(key, DEFAULTS[key]), minimum, maximum, DEFAULTS[key], key, warnings
+            raw.get(key, DEFAULTS[key]), minimum, maximum,
+            DEFAULTS[key], key, warnings,
         )
 
     cheat = raw.get("cheat_mode", DEFAULTS["cheat_mode"])
@@ -116,15 +159,17 @@ def load_config(filename):
         warnings.append("levels: invalid level array; using one safe level")
         levels = DEFAULTS["levels"]
 
-    safe_levels = []
+    safe_levels: list[LevelConfig] = []
     for index, level in enumerate(levels[:20], start=1):
         if not isinstance(level, dict):
-            warnings.append(f"level {index}: invalid object; using safe level values")
+            warnings.append(
+                f"level {index}: invalid object; using safe level values"
+            )
             level = {}
         width = _integer(level.get("width", 25), 10, 100, 25,
-                          f"level {index} width", warnings)
+                         f"level {index} width", warnings)
         height = _integer(level.get("height", 15), 10, 100, 15,
-                           f"level {index} height", warnings)
+                          f"level {index} height", warnings)
         seed = _integer(level.get("seed", config["seed"]), 0, 2147483647,
                         config["seed"], f"level {index} seed", warnings)
         safe_levels.append({"width": width, "height": height, "seed": seed})

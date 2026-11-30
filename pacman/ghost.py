@@ -1,4 +1,5 @@
-from .level import Position, Level
+from .level import Level
+from .types import Position
 from random import choice
 
 
@@ -114,7 +115,7 @@ class Ghost:
 
 
 class GreedyGhost(Ghost):
-    def __init__(self, spawn):
+    def __init__(self, spawn: Position) -> None:
         super().__init__(spawn)
 
     def choose_next_cell(

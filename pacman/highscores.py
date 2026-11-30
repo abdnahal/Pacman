@@ -1,20 +1,26 @@
 import json
 import re
 from pathlib import Path
+from typing import TypedDict, TypeGuard
+
+
+class HighScoreEntry(TypedDict):
+    name: str
+    score: int
 
 
 class HighScoreStore:
-    def __init__(self, filename):
+    def __init__(self, filename: str) -> None:
         self.path = Path(filename)
 
-    def load(self):
+    def load(self) -> list[HighScoreEntry]:
         if not self.path.is_file():
             return []
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(data, list):
                 return []
-            scores = []
+            scores: list[HighScoreEntry] = []
             for item in data:
                 if not isinstance(item, dict):
                     continue
@@ -31,14 +37,14 @@ class HighScoreStore:
             return []
 
     @staticmethod
-    def valid_name(name):
+    def valid_name(name: object) -> TypeGuard[str]:
         return (
             isinstance(name, str)
             and 0 < len(name) <= 10
             and re.fullmatch(r"[A-Za-z0-9 ]+", name) is not None
         )
 
-    def add(self, name, score):
+    def add(self, name: str, score: int) -> bool:
         name = name.strip()
         if not self.valid_name(name):
             return False

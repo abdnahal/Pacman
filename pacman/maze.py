@@ -1,11 +1,15 @@
 import importlib
 
+from .types import MazeGrid, Position
+
 
 class MazeError(Exception):
     pass
 
 
-def load_maze(width, height, seed):
+def load_maze(
+    width: int, height: int, seed: int,
+) -> tuple[MazeGrid, Position, Position | None]:
     """Load and adapt the assigned external A-Maze-ing package."""
     try:
         module = importlib.import_module("mazegenerator")

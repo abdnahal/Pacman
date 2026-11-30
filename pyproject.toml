@@ -8,6 +8,9 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "flake8>=7.5.0",
+    "mazegenerator",
+    "mypy>=2.4.1",
     "opencv-python>=5.1.0.95",
     "pygame>=2.6.1",
 ]
@@ -21,3 +24,6 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+
+[tool.uv.sources]
+mazegenerator = { path = "mazegenerator-2.1.0-py3-none-any.whl" }

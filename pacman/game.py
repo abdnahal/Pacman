@@ -1,13 +1,14 @@
 import math
 from pathlib import Path
-
 import pygame
+from .config import GameConfig
 from .display import Display
 from .highscores import HighScoreStore
 from .maze import load_maze, MazeError
 from .player import Player
 from .level import Level
 from .ghost import Ghost, GreedyGhost
+from .types import MazeGrid, Position
 
 
 SOUNDS_DIR = Path(__file__).resolve().parent.parent / "sounds"
@@ -27,7 +28,7 @@ CHEAT_KEYS = frozenset((pygame.K_F1, pygame.K_F2, pygame.K_F3,
 
 
 class Game:
-    def __init__(self, config, warnings):
+    def __init__(self, config: GameConfig, warnings: list[str]) -> None:
         pygame.init()
         pygame.key.set_repeat(400, 50)
         pygame.display.set_caption("Pac-Man")
@@ -41,9 +42,9 @@ class Game:
         except pygame.error as exc:
             self.audio_enabled = False
             self.warnings.insert(0, f"Audio disabled: {exc}")
-        self.music_track = None
-        self.move_sound = None
-        self.select_sound = None
+        self.music_track: str | None = None
+        self.move_sound: pygame.mixer.Sound | None = None
+        self.select_sound: pygame.mixer.Sound | None = None
         if self.audio_enabled:
             self.move_sound = pygame.mixer.Sound(str(
                 SOUNDS_DIR / "menu_move.wav"))
@@ -57,7 +58,7 @@ class Game:
         self.level_index = 0
         self.score = 0
         self.lives = config["lives"]
-        self.level_time_remaining = config["level_max_time"]
+        self.level_time_remaining: float = config["level_max_time"]
         self.menu_selection = 0
         self.pause_selection = 0
         self.name = ""
@@ -69,7 +70,7 @@ class Game:
         self.cheat_keys_down: set[int] = set()
         self.highscores = HighScoreStore(config["highscore_filename"])
 
-        self.ghosts = []
+        self.ghosts: list[Ghost] = []
         self.ghost_move_interval = GHOST_SECONDS_PER_TILE
         self.frightened_remaining = 0.0
         self.player_invulnerable_remaining = 0.0
@@ -82,11 +83,11 @@ class Game:
             level["height"] * self.tile_size,
             self.tile_size,
         )
-        self.maze = None
-        self.level = None
-        self.player = None
+        self.maze: MazeGrid | None = None
+        self.level: Level | None = None
+        self.player: Player | None = None
 
-    def start_game(self):
+    def start_game(self) -> None:
         self.level_index = 0
         self.score = 0
         self.lives = self.config["lives"]
@@ -137,6 +138,7 @@ class Game:
 
     def _apply_player_speed(self) -> None:
         """Apply the speed toggle without compounding the multiplier."""
+        assert self.player is not None
         multiplier = CHEAT_SPEED_MULTIPLIER if self.cheat_fast else 1.0
         self.player.move_speed = (
             self.tile_size / PLAYER_SECONDS_PER_TILE * multiplier
@@ -162,7 +164,9 @@ class Game:
         elif key == pygame.K_F6:
             self.end_game("LOSE")
 
-    def _collect_player_item(self):
+    def _collect_player_item(self) -> None:
+        assert self.level is not None
+        assert self.player is not None
         item = self.level.collect((self.player.grid_x, self.player.grid_y))
         if item == "normal":
             self.score += self.config["points_per_pacgum"]
@@ -170,7 +174,9 @@ class Game:
             self.score += self.config["points_per_super_pacgum"]
             self.frightened_remaining = 6.0
 
-    def _player_distances(self):
+    def _player_distances(self) -> dict[Position, int]:
+        assert self.level is not None
+        assert self.player is not None
         start = (self.player.grid_x, self.player.grid_y)
         distances = {start: 0}
         queue = [start]
@@ -181,7 +187,8 @@ class Game:
                     queue.append(neighbor)
         return distances
 
-    def _update_ghosts(self, elapsed):
+    def _update_ghosts(self, elapsed: float) -> None:
+        assert self.level is not None
         if self.cheat_ghosts_frozen:
             return
         distances = self._player_distances()
@@ -200,7 +207,9 @@ class Game:
                 if remaining <= 0.0:
                     break
 
-    def _handle_ghost_collisions(self):
+    def _handle_ghost_collisions(self) -> None:
+        assert self.level is not None
+        assert self.player is not None
         for ghost in self.ghosts:
             if not ghost.active:
                 continue
@@ -227,7 +236,7 @@ class Game:
                 reset_ghost.reset()
             break
 
-    def _complete_level(self):
+    def _complete_level(self) -> None:
         if self.level_index + 1 < len(self.config["levels"]):
             self.level_index += 1
             if self.load_level():
@@ -235,16 +244,16 @@ class Game:
             return
         self.end_game("WIN")
 
-    def end_game(self, result):
+    def end_game(self, result: str) -> None:
         self.result = result
         self.name = ""
         self.state = STATE_NAME
 
-    def play_ui_sound(self, sound):
+    def play_ui_sound(self, sound: pygame.mixer.Sound | None) -> None:
         if sound is not None:
             sound.play()
 
-    def update_music(self):
+    def update_music(self) -> None:
         if not self.audio_enabled:
             return
         track = ("ingame_music.ogg" if self.state == STATE_GAME
@@ -257,7 +266,7 @@ class Game:
         pygame.mixer.music.play(-1)
         self.music_track = track
 
-    def handle_menu(self, event):
+    def handle_menu(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
         if event.key in (pygame.K_UP, pygame.K_w):
@@ -279,7 +288,8 @@ class Game:
         elif event.key == pygame.K_ESCAPE:
             self.running = False
 
-    def handle_game(self, event):
+    def handle_game(self, event: pygame.event.Event) -> None:
+        assert self.player is not None
         if event.type == pygame.KEYDOWN:
             self.player.set_direction(event.key)
             if event.key == pygame.K_ESCAPE:
@@ -287,7 +297,7 @@ class Game:
                 self.state = STATE_PAUSE
             self.handle_cheat(event.key)
 
-    def handle_pause(self, event):
+    def handle_pause(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
         if event.key == pygame.K_ESCAPE:
@@ -308,7 +318,7 @@ class Game:
                 self.state = STATE_MENU
                 self.menu_selection = 0
 
-    def handle_name(self, event):
+    def handle_name(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
         if event.key == pygame.K_RETURN:
@@ -323,7 +333,7 @@ class Game:
             if len(self.name) < 10:
                 self.name += event.unicode
 
-    def draw_menu(self):
+    def draw_menu(self) -> None:
         self.display.clear()
         self.display.draw_menu_title("PAC-MAN", "Defend the walls")
         first_button_y = int(self.display.height * 0.47)
@@ -356,7 +366,7 @@ class Game:
                 self.display.menu_hint_font,
             )
 
-    def draw_highscores(self):
+    def draw_highscores(self) -> None:
         self.display.clear()
         self.display.draw_menu_title("HIGHSCORES", "Top ten survivors")
         panel = pygame.Rect(
@@ -413,7 +423,7 @@ class Game:
             (255, 225, 190),
         )
 
-    def draw_instructions(self):
+    def draw_instructions(self) -> None:
         self.display.clear()
         self.display.draw_menu_title("INSTRUCTIONS", "Know your mission")
         panel = pygame.Rect(
@@ -443,7 +453,7 @@ class Game:
             (255, 225, 190),
         )
 
-    def draw_pause(self):
+    def draw_pause(self) -> None:
         self.display.clear()
         self.display.draw_menu_title("PAUSED", "Take a breath, soldier")
         first_button_y = int(self.display.height * 0.48)
@@ -462,7 +472,10 @@ class Game:
             (255, 225, 190),
         )
 
-    def draw_game(self):
+    def draw_game(self) -> None:
+        assert self.maze is not None
+        assert self.level is not None
+        assert self.player is not None
         self.display.clear("game")
         self.display.draw_maze(self.maze)
         self.display.draw_pacgums(self.level.pacgums)
@@ -478,11 +491,12 @@ class Game:
             f"Time: {math.ceil(self.level_time_remaining)}"
         )
 
-    def draw_name(self):
+    def draw_name(self) -> None:
         self.display.clear()
         self.display.draw_menu_title(
             "VICTORY!" if self.result == "WIN" else "GAME OVER",
-            "Congratulations, soldier" if self.result == "WIN" else "The walls still stand",
+            ("Congratulations, soldier" if self.result == "WIN"
+             else "The walls still stand"),
         )
         panel = pygame.Rect(
             int(self.display.width * 0.18),
@@ -517,7 +531,7 @@ class Game:
             (255, 225, 190),
         )
 
-    def run(self):
+    def run(self) -> None:
         while self.running:
             frame_time = self.clock.tick(60)
             for event in pygame.event.get():
@@ -545,6 +559,8 @@ class Game:
             self.update_music()
 
             if self.state == STATE_GAME:
+                assert self.player is not None
+                assert self.level is not None
                 self.level_time_remaining = max(
                     0, self.level_time_remaining - frame_time / 1000
                 )

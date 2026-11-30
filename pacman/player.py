@@ -1,5 +1,6 @@
 import pygame
-from .types import Direction
+from .level import Level
+from .types import Direction, MazeGrid
 
 
 DIRECTIONS = {
@@ -11,24 +12,26 @@ DIRECTIONS = {
 
 
 class Player:
-    def __init__(self, x, y, move_speed, maze, level):
+    def __init__(
+        self, x: int, y: int, move_speed: float, maze: MazeGrid, level: Level,
+    ) -> None:
         self.grid_x = x
         self.grid_y = y
         self.render_x = float(x)
         self.render_y = float(y)
-        self.current_direction = None
-        self.requested_direction = None
+        self.current_direction: Direction | None = None
+        self.requested_direction: Direction | None = None
         self.movement_progress = 0.0
         self.move_speed = move_speed
         self.angle = 0
         self.maze = maze
         self.level = level
 
-    def set_direction(self, key):
+    def set_direction(self, key: int) -> None:
         if key in DIRECTIONS:
             self.requested_direction = DIRECTIONS[key]
 
-    def update(self, frame_time, tile_size):
+    def update(self, frame_time: int, tile_size: int) -> None:
         if (self.current_direction is not None
                 and self.requested_direction is not None):
             current_dx, current_dy = self.current_direction.delta

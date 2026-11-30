@@ -20,7 +20,7 @@ class Level:
             if not all(type(cell) is int and 0 <= cell <= 15 for cell in row):
                 raise MazeError("Cells must be integers between 0 and 15")
 
-        self.collectible = set()
+        self.collectible: set[Position] = set()
         self.player_spawn = self._find_center_spawn(self.maze)
         self.reachable = self.reachable_from(self.player_spawn)
         self.ghost_spawn = self._get_corners()
@@ -113,7 +113,7 @@ class Level:
         return (not self.super_pacgums and not self.pacgums)
 
     @staticmethod
-    def _find_center_spawn(maze) -> Position:
+    def _find_center_spawn(maze: MazeGrid) -> Position:
         height = len(maze)
         width = len(maze[0])
         center_x = width // 2

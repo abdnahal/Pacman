@@ -1,6 +1,11 @@
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import pygame
+
+from .ghost import Ghost
+from .player import Player
+from .types import MazeGrid, Position
 
 
 IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
@@ -28,10 +33,11 @@ STONE_WALL_TIERS = (
     ((169, 153, 123), (82, 72, 55), (232, 217, 184), (112, 98, 73)),
 )
 HUD_HEIGHT = 36
+Color = tuple[int, int, int] | tuple[int, int, int, int]
 
 
 class Display:
-    def __init__(self, width, height, tile_size):
+    def __init__(self, width: int, height: int, tile_size: int) -> None:
         self.width = width
         self.height = height + HUD_HEIGHT
         self.tile_size = tile_size
@@ -45,10 +51,10 @@ class Display:
             pygame.RESIZABLE,
         )
         self.canvas = pygame.Surface(self.logical_size, pygame.SRCALPHA)
-        self.scaled_canvas = None
-        self.scaled_canvas_size = None
-        self.maze_surface = None
-        self.cached_maze = None
+        self.scaled_canvas: pygame.Surface | None = None
+        self.scaled_canvas_size: Position | None = None
+        self.maze_surface: pygame.Surface | None = None
+        self.cached_maze: MazeGrid | None = None
         self.font = pygame.font.SysFont("arial", 36)
         self.small_font = pygame.font.SysFont("arial", 24)
         self.large_font = pygame.font.SysFont("arial", 64)
@@ -73,7 +79,7 @@ class Display:
             self.backgrounds[self.active_background], self.window_size
         )
 
-    def resize(self, width, height):
+    def resize(self, width: int, height: int) -> None:
         width = max(320, width)
         height = max(240, height)
         self.window_size = (width, height)
@@ -85,7 +91,7 @@ class Display:
             self.backgrounds[self.active_background], self.window_size
         )
 
-    def present(self):
+    def present(self) -> None:
         logical_width, logical_height = self.logical_size
         window_width, window_height = self.screen.get_size()
         self.screen.blit(self.background, (0, 0))
@@ -98,7 +104,8 @@ class Display:
             max(1, int(logical_width * scale)),
             max(1, int(logical_height * scale)),
         )
-        if self.scaled_canvas_size != scaled_size:
+        if (self.scaled_canvas is None
+                or self.scaled_canvas_size != scaled_size):
             self.scaled_canvas = pygame.Surface(scaled_size, pygame.SRCALPHA)
             self.scaled_canvas_size = scaled_size
         pygame.transform.scale(
@@ -109,7 +116,9 @@ class Display:
         self.screen.blit(self.scaled_canvas, (left, top))
         pygame.display.flip()
 
-    def set_logical_size(self, width, height, tile_size):
+    def set_logical_size(
+        self, width: int, height: int, tile_size: int,
+    ) -> None:
         self.width = width
         self.height = height + HUD_HEIGHT
         self.tile_size = tile_size
@@ -122,7 +131,9 @@ class Display:
         self.player_frames = self._load_player_frames(tile_size)
         self.ghost_frames = self._load_ghost_frames(tile_size)
 
-    def _load_player_frames(self, tile_size):
+    def _load_player_frames(
+        self, tile_size: int,
+    ) -> dict[str, list[pygame.Surface]]:
         path = IMAGES_DIR / "character movement.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
@@ -131,7 +142,7 @@ class Display:
 {path}") from exc
 
         sprite_size = max(1, int(tile_size * 0.9))
-        frames = {}
+        frames: dict[str, list[pygame.Surface]] = {}
         for direction, rectangles in PLAYER_FRAME_RECTS.items():
             frames[direction] = []
             for bounds in rectangles:
@@ -154,16 +165,22 @@ class Display:
                 frame = pygame.Surface(
                     (sprite_size, sprite_size), pygame.SRCALPHA
                 )
-                frame.blit(scaled, scaled.get_rect(center=(sprite_size // 2,) * 2))
+                frame.blit(
+                    scaled, scaled.get_rect(center=(sprite_size // 2,) * 2)
+                )
                 frames[direction].append(frame)
         return frames
 
-    def _load_ghost_frames(self, tile_size):
+    def _load_ghost_frames(
+        self, tile_size: int,
+    ) -> tuple[tuple[pygame.Surface, ...], ...]:
         path = IMAGES_DIR / "Titan and Human Chibi Forms.png"
         try:
             sheet = pygame.image.load(str(path)).convert_alpha()
         except (pygame.error, OSError) as exc:
-            raise OSError(f"Could not load ghost character sheet: {path}") from exc
+            raise OSError(
+                f"Could not load ghost character sheet: {path}"
+            ) from exc
 
         sprite_size = max(1, int(tile_size * 0.95))
         frames = []
@@ -172,7 +189,9 @@ class Display:
             for bounds in (normal_bounds, frightened_bounds):
                 rect = pygame.Rect(bounds)
                 if not sheet.get_rect().contains(rect):
-                    raise ValueError(f"Ghost frame is outside character sheet: {rect}")
+                    raise ValueError(
+                        f"Ghost frame is outside character sheet: {rect}"
+                    )
                 cropped = sheet.subsurface(rect).copy()
                 scale = min(
                     sprite_size / cropped.get_width(),
@@ -186,19 +205,21 @@ class Display:
                 frame = pygame.Surface(
                     (sprite_size, sprite_size), pygame.SRCALPHA
                 )
-                frame.blit(scaled, scaled.get_rect(center=(sprite_size // 2,) * 2))
+                frame.blit(
+                    scaled, scaled.get_rect(center=(sprite_size // 2,) * 2)
+                )
                 forms.append(frame)
             frames.append(tuple(forms))
         return tuple(frames)
 
-    def _load_background(self, name):
+    def _load_background(self, name: str) -> pygame.Surface:
         path = IMAGES_DIR / name
         try:
             return pygame.image.load(str(path)).convert()
         except (pygame.error, OSError) as exc:
             raise OSError(f"Could not load background image: {path}") from exc
 
-    def draw_maze(self, maze):
+    def draw_maze(self, maze: MazeGrid) -> None:
         if self.maze_surface is None or maze != self.cached_maze:
             self.maze_surface = pygame.Surface(
                 self.logical_size, pygame.SRCALPHA
@@ -207,7 +228,7 @@ class Display:
             self.cached_maze = [row[:] for row in maze]
         self.canvas.blit(self.maze_surface, (0, 0))
 
-    def _render_maze(self, maze, surface):
+    def _render_maze(self, maze: MazeGrid, surface: pygame.Surface) -> None:
         rows = len(maze)
         cols = len(maze[0]) if rows else 0
         for y in range(rows):
@@ -247,7 +268,7 @@ class Display:
                         tier,
                     )
 
-    def _wall_tier(self, x, y, cols, rows):
+    def _wall_tier(self, x: int, y: int, cols: int, rows: int) -> int:
         depth = min(x, y, cols - 1 - x, rows - 1 - y)
         max_depth = max(1, min(cols, rows) // 2)
         if depth * 3 < max_depth:
@@ -256,7 +277,10 @@ class Display:
             return 1
         return 2
 
-    def _draw_stone_wall(self, surface, start, end, tier):
+    def _draw_stone_wall(
+        self, surface: pygame.Surface, start: Position, end: Position,
+        tier: int,
+    ) -> None:
         base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
         thickness = max(6, self.tile_size // (4 + tier))
         horizontal = start[1] == end[1]
@@ -331,7 +355,9 @@ class Display:
                 pygame.draw.rect(surface, highlight, merlon)
                 pygame.draw.rect(surface, base, merlon.inflate(-2, -2))
 
-    def _draw_stone_block(self, surface, left, top, tier):
+    def _draw_stone_block(
+        self, surface: pygame.Surface, left: int, top: int, tier: int,
+    ) -> None:
         base, shadow, highlight, mortar = STONE_WALL_TIERS[tier]
         block = pygame.Rect(left, top, self.tile_size, self.tile_size)
         inset = max(2, self.tile_size // 10)
@@ -352,28 +378,30 @@ class Display:
             max(1, inset // 3),
         )
 
-    def _tile_center(self, position):
+    def _tile_center(self, position: Position) -> Position:
         x, y = position
         return (
             x * self.tile_size + self.tile_size // 2,
             y * self.tile_size + HUD_HEIGHT + self.tile_size // 2,
         )
 
-    def draw_pacgums(self, positions):
+    def draw_pacgums(self, positions: Iterable[Position]) -> None:
         radius = max(2, self.tile_size // 10)
         for position in positions:
             pygame.draw.circle(
                 self.canvas, PACGUM, self._tile_center(position), radius
             )
 
-    def draw_super_pacgums(self, positions):
+    def draw_super_pacgums(self, positions: Iterable[Position]) -> None:
         radius = max(4, self.tile_size // 5)
         for position in positions:
             center = self._tile_center(position)
             pygame.draw.circle(self.canvas, SUPER_PACGUM, center, radius)
             pygame.draw.circle(self.canvas, WHITE, center, max(2, radius // 2))
 
-    def draw_ghosts(self, ghosts, frightened=False):
+    def draw_ghosts(
+        self, ghosts: Sequence[Ghost], frightened: bool = False,
+    ) -> None:
         for index, ghost in enumerate(ghosts):
             if not ghost.active:
                 continue
@@ -387,9 +415,11 @@ class Display:
             frame = self.ghost_frames[index % len(self.ghost_frames)][
                 int(frightened)
             ]
-            self.canvas.blit(frame, frame.get_rect(center=(center_x, center_y)))
+            self.canvas.blit(
+                frame, frame.get_rect(center=(center_x, center_y))
+            )
 
-    def draw_player(self, player):
+    def draw_player(self, player: Player) -> None:
         self.mouth_progress += 0.15 * self.mouth_direction
         if self.mouth_progress > 1.0:
             self.mouth_progress = 1.0
@@ -414,7 +444,7 @@ class Display:
         ))
         self.canvas.blit(frame, rect)
 
-    def draw_hud(self, text):
+    def draw_hud(self, text: str) -> None:
         pygame.draw.rect(
             self.canvas,
             (42, 28, 26, 242),
@@ -448,7 +478,7 @@ class Display:
                     1,
                 )
 
-    def draw_menu_title(self, title, subtitle):
+    def draw_menu_title(self, title: str, subtitle: str) -> None:
         title_image = self.menu_title_font.render(title, True, (255, 216, 154))
         title_rect = title_image.get_rect(
             center=(self.width // 2, int(self.height * 0.29))
@@ -473,7 +503,7 @@ class Display:
             ),
         )
 
-    def draw_menu_panel(self, rect):
+    def draw_menu_panel(self, rect: pygame.Rect) -> None:
         rect = pygame.Rect(rect)
         pygame.draw.rect(
             self.canvas,
@@ -499,8 +529,10 @@ class Display:
             1,
         )
 
-    def draw_menu_text(self, text, x, y, font=None, color=(239, 216, 187),
-                       center=True):
+    def draw_menu_text(
+        self, text: str, x: int, y: int, font: pygame.font.Font | None = None,
+        color: Color = (239, 216, 187), center: bool = True,
+    ) -> pygame.Rect:
         font = font or self.menu_text_font
         image = font.render(text, True, color)
         rect = image.get_rect()
@@ -513,7 +545,9 @@ class Display:
         self.canvas.blit(image, rect)
         return rect
 
-    def draw_menu_button(self, text, center_y, selected=False):
+    def draw_menu_button(
+        self, text: str, center_y: int, selected: bool = False,
+    ) -> None:
         width = int(self.width * 0.58)
         height = max(42, int(self.height * 0.075))
         rect = pygame.Rect(
@@ -579,7 +613,10 @@ class Display:
         self.canvas.blit(shadow, label_rect.move(2, 2))
         self.canvas.blit(label, label_rect)
 
-    def draw_text(self, text, y, font=None, color=WHITE, center=True):
+    def draw_text(
+        self, text: str, y: int, font: pygame.font.Font | None = None,
+        color: Color = WHITE, center: bool = True,
+    ) -> pygame.Rect:
         font = font or self.font
         label = font.render(text, True, color)
         rect = label.get_rect(center=(self.width // 2, y)
@@ -587,7 +624,7 @@ class Display:
         self.canvas.blit(label, rect)
         return rect
 
-    def clear(self, background="menu"):
+    def clear(self, background: str = "menu") -> None:
         if background != self.active_background:
             self.active_background = background
             self.background = pygame.transform.scale(
