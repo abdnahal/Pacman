@@ -7,8 +7,8 @@ Names/logins are supported by the repository's author metadata.
 
 | Member | Primary responsibility |
 |---|---|
-| Abdellatif Nahal (`abdnahal`) | All work outside display and parsing: level model, movement, ghosts, scoring, lives, persistence, integration, and remaining delivery work |
-| Mohamed Berouak (`mberouak`) | Display/drawing and configuration parsing |
+| Abdellatif Nahal (`abdnahal`) | Pathfinding, integrating the maze with game characters, ghost logic and movement handling. |
+| Mohamed Berouak (`mberouak`) | Display/drawing, configuration parsing and game loop. |
 
 `game.py` contains both rendering helpers and gameplay coordination, so file
 ownership alone cannot describe this split. Commits may touch integration code
