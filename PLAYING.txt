@@ -1,0 +1,57 @@
+Pac-Man: Maze Chase — 42 School Project
+
+Linux x86_64 development build
+
+STARTING
+Extract the entire ZIP into a writable folder in your home directory.
+Keep pacman, _internal, config.json, and play.sh together.
+Open a terminal in the extracted folder and run:
+    ./play.sh
+If your extractor loses executable permissions, run:
+    chmod +x play.sh pacman
+Then run ./play.sh again. Python and uv are not required to play.
+The itch desktop app can use the bundled .itch.toml launch action.
+
+CONTROLS
+Arrow keys: move; turns are buffered until a passage opens.
+Up/Down or W/S: select a menu option.
+Enter or Space: confirm a menu option.
+Escape: pause/resume, or return from instructions/highscores.
+On the result screen: type your name and press Enter to save your score.
+An empty name skips saving. Names accept 1–10 letters, digits, or spaces.
+
+HOW TO PLAY
+Collect all normal and power pellets to clear a maze.
+Avoid ghosts; power pellets temporarily let you eat them for bonus points.
+Clear the configured levels before running out of lives or time.
+The current build includes three configured levels and local high scores.
+
+CONFIGURATION AND SCORES
+Edit config.json before starting. It supports # and // line comments.
+Settings include lives, scoring, level time, maze sizes/seeds, and cheat_mode.
+The supplied configuration enables evaluation cheats:
+    F1: toggle invincibility
+    F2: skip the level
+    F3: freeze/unfreeze ghosts
+    F4: add a life
+    F5: toggle double player speed
+    F6: end the run as a loss
+Set cheat_mode to false to disable these keys.
+For a different configuration, run from this folder:
+    ./pacman /absolute/path/to/custom.json
+Scores are saved to highscores.json here by default. Keep the folder writable.
+Each newly extracted release has its own scores unless you copy the old file
+or configure highscore_filename to use a shared absolute path.
+
+SYSTEM REQUIREMENTS
+A Linux x86_64 graphical desktop is required. This is not a Windows .exe.
+See BUILD_INFO.txt for the build system and glibc version. Compatibility with
+older Linux distributions must be tested; a newer glibc may be required.
+System fonts can differ; Pygame falls back if the requested fonts are absent.
+
+CREDITS
+Created for the 42 curriculum by abdnahal and mberouak.
+mberouak: display/drawing, game loop, and configuration parsing.
+abdnahal: game-logic integration, player movement, and ghost movement.
+Built with Python, Pygame, and the assigned A-Maze-ing generator.
+This is a student Pac-Man project, not an official Pac-Man release.

@@ -12,7 +12,7 @@ provides maze generation.
 
 The project is under development. The checked-in configuration currently has
 three fixed-seed levels. The subject requires at least ten levels, with random
-levels after the first. See [current progress](project_management/progress_tracking.md)
+levels after the first. See [acceptance results](project_management/acceptance_tests.md)
 for the remaining evaluation requirements and known defects.
 
 ## Instructions
@@ -57,19 +57,22 @@ source.
 same script through pdb. For another configuration, use the explicit script
 command above. The installed `pacman` console command still points to a missing
 function, and `python -m pacman` is unsupported because there is no `__main__.py`.
-See [B01](project_management/blocking_points.md) for the remaining entry-point
-work and clean-install verification.
+The required script entry point is supported; the optional console command needs
+repair before advertising it. Installation and headless launch were verified in
+an isolated copy with a new virtual environment on 2026-12-01.
 
 ### Quality checks and tests
 
 ```bash
 make lint
-uv run python -m unittest discover -s tests -v
 ```
 
 `make lint` runs flake8 and mypy with the subject's required flags. The parser
-suite has 22 tests covering defaults, comments, validation, file errors, and
-preservation of default data. For a pip-installed environment, install `flake8`
+development suite had 22 tests covering defaults, comments, validation, file
+errors, and preservation of default data. It was kept outside this submission
+during cleanup: subject III.3 says test programs are not submitted or graded.
+The remaining source tree contains 11 Python files.
+For a pip-installed environment, install `flake8`
 and `mypy` separately and use the commands listed in the Makefile.
 
 To debug the working script directly:
@@ -138,11 +141,12 @@ are resolved from the working directory. The UI reads the board when displaying
 highscores and saves a nonblank name from the result screen; a new run keeps the
 existing file.
 
-Missing files, ordinary read errors, malformed JSON, and invalid entries are
-handled by ignoring unusable data. Two known gaps remain: invalid UTF-8 is not
-caught by the score loader, and the name-entry handler ignores a failed save.
-See [B04 and B05](project_management/blocking_points.md). Scores can therefore
-be lost without a UI error until those fixes are applied.
+Missing files, ordinary read errors, malformed JSON, invalid UTF-8, and invalid
+entries are handled by ignoring unusable data. Failed writes return `False`, and
+the name-entry handler displays a save-failure message in the main menu. These
+paths passed the current audit. One literal requirement remains: scores are
+loaded when the board is shown or a score is saved, rather than at application
+startup as subject V.5 requests.
 
 ## Maze Generation
 
@@ -163,8 +167,10 @@ Breadth-first search identifies cells reachable from the player. Ghost spawn
 selection chooses distinct reachable positions near the corners, excluding the
 player's position.
 
-Compatibility must still be demonstrated after reinstalling the evaluator's
-assigned generator package.
+Reinstallation from the supplied wheel was tested in an isolated environment;
+its installed Python sources match the wheel byte for byte. Re-downloading the
+official attachment and confirming that it is the assigned artifact remain
+evaluation checks.
 
 ## Implementation
 
@@ -179,16 +185,20 @@ cells. A normal move takes 0.22 seconds per cell. Ghost movement takes 0.30 seco
 per cell and consumes leftover elapsed time across successive moves.
 
 Ordinary ghosts choose legal neighbors with the shortest BFS distance to the
-player. `GreedyGhost` uses random movement with a preference for nearby cells;
-it is not guaranteed to chase. Frightened ghosts choose neighbors with the
+player. `GreedyGhost` chooses randomly among neighbors within four BFS steps of
+the player when available, otherwise among all legal neighbors. It can move away
+on an individual step; subject VI.3 explicitly allows a random chase policy.
+Frightened ghosts choose neighbors with the
 largest distance. Power pellets enable a six-second frightened period; eaten
 ghosts return to their original spawn after two seconds. A damaging collision
 resets actors and grants 1.5 seconds of player protection.
 
 Collision checks compare fractional positions within a distance of 0.6 cells.
-Pellets currently collect at the player's final grid reference once per update.
-Known defects include missed pellets on multi-cell updates and early collection
-on reversal; collision sampling can also miss crossings in long frames.
+`Player.update()` returns every cell actually reached; the loop collects each
+arrival once. Tests confirm intermediate pellets are collected, reversal does
+not collect an unvisited cell, and speed is independent of tested frame splits.
+One defect remains: position-only collision sampling misses some crossings in
+long frames. A 440 ms update crossed a stationary ghost without losing a life.
 
 ### Evaluation cheats
 
@@ -215,9 +225,9 @@ Maze drawing is cached, and the completed canvas is scaled to fit the resizable
 window. The HUD occupies a separate strip above the maze.
 
 `background_music.ogg` is used outside gameplay and `ingame_music.ogg` during play.
-Menu actions use `menu_move.wav` and `menu_select.wav`. The original `.mp3`-named
-music assets were identified during development as WebM audio; the game loads
-the Ogg versions. Record asset origins and redistribution permissions before
+Menu actions use `menu_move.wav` and `menu_select.wav`. Unused original music
+files and background examples were removed during submission cleanup. Record
+asset origins and redistribution permissions before
 publishing a build; the repository does not yet provide that provenance.
 
 ## General Software Architecture
@@ -234,29 +244,28 @@ publishing a build; the repository does not yet provide that provenance.
 | `pacman/game.py` | Coordinate screens, input, score, timers, and progression |
 | `pacman/display.py` | Load visual assets and render screens |
 | `pacman/highscores.py` | Validate and persist score records |
-| `pacman/pathfinding.py` | Reusable BFS distance-map function |
-| `tests/test_config.py` | Configuration-parser regression tests |
 
 `Game` owns the level, player, ghosts, display, and highscore store. Player and
 ghost traversal share `Level.can_move()` through direct calls or `neighbors()`.
 `GreedyGhost` inherits movement/respawn behavior from `Ghost`. Display reads the
-objects' state to produce frames. `Game._player_distances()` currently duplicates
-the BFS function in `pathfinding.py`; that module is not used by the active loop.
+objects' state to produce frames. `Game._player_distances()` supplies the BFS
+distance map used by the active loop. The unused duplicate `pathfinding.py`
+module was removed during submission cleanup.
 
 ## Project Management
 
-The confirmed responsibility split is:
+The responsibility split recorded in the team's current organization document is:
 
-- **abdnahal (Abdellatif Nahal):** gameplay and the remaining project work,
-  including level logic, player/ghost behavior, scoring, persistence, integration,
-  evaluation preparation, and documentation.
-- **mberouak (Mohamed Berouak):** display/drawing and configuration parsing.
+- **abdnahal (Abdellatif Nahal):** game-logic integration, ghost movement, and
+  player movement.
+- **mberouak (Mohamed Berouak):** display/drawing, the game loop, and configuration
+  parsing.
 
-See the [management directory](project_management/README.md) for the timeline,
-progress, technical decisions, risks, responsibilities, acceptance tests, and
-blockers. The timeline is reconstructed from Git commits; it is not an original
-schedule. Remaining work is explicitly marked as a proposed plan. The team must
-review these documents and explain the implementation during evaluation.
+The [management directory](project_management/README.md) now consolidates the
+commit-backed timeline, current progress, technical choices, risks, and remaining
+work in its README. Separate documents cover responsibilities and acceptance
+results. The timeline is retrospective, not an original schedule. The team must
+confirm the account and explain the implementation during evaluation.
 
 ## Resources
 
@@ -281,8 +290,10 @@ loop, wall bits, BFS, ghost decisions, collision distance, and Pygame rendering.
 It supplied example ghost/pathfinding functions, corrected typing and style,
 added docstrings and configuration regression tests, fixed parser edge cases,
 and drafted the README and management documents from code, Git history, and the
-team's stated responsibilities. Gameplay/highscore fixes in the management
-repair guide are instructions, not completed changes.
+team's stated responsibilities. The team applied gameplay/highscore fixes, which
+were then checked with headless tests. Codex also added the PyInstaller packaging
+script/spec, launch instructions and itch manifest, built and tested the Linux
+archive, and updated the remaining documentation after the team's cleanup.
 
 This describes the assistance visible in this development conversation; each
 team member should add any other tools or assistance they used. The team remains
@@ -292,9 +303,143 @@ manual playthrough.
 
 ## Packaging and Evaluation Status
 
-A reproducible standalone game packaging script/spec and a gaming-platform
-release have not been demonstrated. The Python project metadata is not evidence
-that the complete game and assets have been packaged and published. Before
-submission, resolve the documented launch, progression, collection, ghost, and
-highscore issues, verify the subject's graphics-library restrictions, and test
-installation and generator replacement on a clean machine.
+### Build a Linux release
+
+On Linux x86_64 with `uv` installed and the assigned generator wheel present:
+
+```bash
+./package.sh
+# Equivalent: make package
+```
+
+The script synchronizes the locked dependencies, builds `pac-man.py` using the
+root `pacman.spec`, and produces `dist/pacman-linux-x86_64.zip`. PyInstaller is a
+development dependency in `pyproject.toml` and `uv.lock`. The spec explicitly
+includes the dynamically imported maze generator and the images/sounds folders.
+The build uses the script entry point, independently of the installed Python
+console command described above.
+
+The archive contains the executable, its `_internal` dependencies/assets, an
+editable `config.json`, `play.sh`, `PLAYING.txt`, `BUILD_INFO.txt`, and an itch app
+manifest. Python and uv are not needed to play. The release directory is replaced
+on each build: keep personal scores and configuration outside `dist/`.
+
+Extract the ZIP into a writable folder and run `./play.sh` there. If the extractor
+loses executable permissions, run `chmod +x play.sh pacman`. The launcher sets the
+working directory so configuration and score paths resolve beside the game.
+Do not move the executable away from `_internal`. For custom settings, run
+`./pacman /absolute/path/to/custom.json` from the extracted folder.
+
+This is a Linux x86_64 build, not a Windows executable. `BUILD_INFO.txt` records
+the build system's libc and Python versions; test the artifact on the target
+Linux distribution. Build on an older compatible distribution if the target
+reports a missing GLIBC version. Font availability can affect appearance.
+
+### Upload to itch.io
+
+1. Create a new itch.io project, classified as a game, with kind Downloadable.
+2. Set it to free and upload `dist/pacman-linux-x86_64.zip`; tag the file Linux.
+3. Add a title, description, screenshots, and the launch instructions from
+   `PLAYING.txt`. The current release contains three configured levels.
+4. For evaluation, use Public with "Unlisted in search & browse", or Restricted
+   with evaluator access. Draft mode is for preparing the page.
+5. Download the uploaded ZIP again and test it. Record the final page URL here
+   and in `project_management/acceptance_tests.md` once it exists.
+
+The `.itch.toml` action launches `play.sh` in the itch desktop app. Upload the ZIP
+as generated so the manifest stays at its root. The desktop-app integration
+requires an actual itch installation test.
+
+The team reports that the game has been uploaded to itch.io. The page URL has
+not yet been supplied for this document or an independent download check. Use
+the existing project page to replace the ZIP after later fixes.
+
+References: [PyInstaller](https://pyinstaller.org/en/stable/usage.html),
+[itch.io project setup](https://itch.io/docs/creators/getting-started),
+[itch.io access control](https://itch.io/docs/creators/access-control).
+
+Packaging does not establish full subject compliance. The current config still
+has three fixed-seed levels rather than at least ten with random later levels.
+The team reports publication; download access and a target-machine playthrough
+remain unverified. The
+MLX-equivalence restriction is a significant unresolved issue: the game uses
+Pygame mixer/audio and higher-level graphics APIs, and the standard
+[MiniLibX API](https://github.com/42Paris/minilibx-linux/blob/master/mlx.h) has no
+audio API. Do not assume that using Pygame automatically satisfies subject IV.
+Every used library function needs an allowed equivalent or must be replaced.
+
+The built ZIP passed archive/asset checks and isolated headless startup outside
+the repository. All three levels were separately exercised from source with the
+packaged assets. See the dated audit in
+[acceptance results](project_management/acceptance_tests.md) for test scope and
+remaining manual checks.
+
+### Rebuild and unpack during evaluation
+
+From a fresh source checkout:
+
+```bash
+make install
+make lint
+make package
+```
+
+The ZIP is created at `dist/pacman-linux-x86_64.zip`. Extract it into an empty
+directory, for example using Python's standard-library ZIP command:
+
+```bash
+python3 -m zipfile -e dist/pacman-linux-x86_64.zip /tmp/pacman-evaluation
+cd /tmp/pacman-evaluation
+chmod +x play.sh pacman
+./play.sh
+```
+
+Choose a fresh extraction directory each time to avoid mixing releases. Python's
+ZIP extraction does not restore executable permission, hence the explicit
+`chmod`. Keep `_internal/`, the executable, config, and launcher together. To
+show configuration changes, edit the extracted `config.json` and relaunch.
+Unpacking retrieves the playable bundle; the original Python source is in Git.
+No online re-upload of the evaluation rebuild is required by the correction sheet.
+
+Generated `build/`, `dist/`, caches, and `.venv/` were removed after validation to
+leave the submission tree clean. `make install` and `make package` recreate them.
+
+## Submission contents
+
+Subject VII and X require the full source in the evaluation Git repository and
+the packaging script/spec at its root. For this implementation, submit:
+
+| Files | Why they are needed |
+|---|---|
+| `pac-man.py`, `pacman/*.py` | Required entry point and full game source |
+| `config.json` | Editable example configuration |
+| `Makefile`, `.flake8`, `.gitignore` | Required commands, lint configuration, artifact exclusions |
+| `README.md` | Required English documentation and all six additional sections |
+| `project_management/README.md`, `team_organization.md`, `acceptance_tests.md` within that directory | Management evidence, responsibility split, and acceptance plan/results |
+| `pyproject.toml`, `uv.lock`, `.python-version`, `requirements.txt` | Dependencies, locked installation, Python selection, and documented pip alternative |
+| `mazegenerator-2.1.0-py3-none-any.whl` | Assigned external dependency used by the local-path install configuration |
+| Runtime files in `images/` and `sounds/` | Assets required by the game; keeping both complete folders is sufficient |
+| `package.sh`, `pacman.spec`, `play.sh`, `.itch.toml`, `PLAYING.txt` | Rebuild recipe and the files it copies into the release |
+
+The subject gives examples of management documents, not mandatory filenames for
+each example. The three remaining documents must still provide convincing
+evidence of how the team managed the work; document count alone does not pass
+that criterion.
+
+Do not submit `.venv/`, `__pycache__/`, tool caches, personal `highscores.json`,
+`build/`, or `dist/` as source artifacts. The generated ZIP belongs on the gaming
+platform; the script/spec belong in Git. The subject PDF and correction HTML are
+references, not requested deliverables. Subject III.3 explicitly says test
+programs are not submitted or graded; development tests were removed from the
+submission tree and retained in a temporary external backup.
+
+Unused `images/example.png`, `images/menu_background.png`,
+`sounds/background audio.mp3`, `sounds/ingame audio.mp3`, and the duplicate
+`pacman/pathfinding.py` were removed. The remaining asset folders are needed at
+runtime. Git metadata and editor-managed hidden directories are local workspace
+infrastructure, not game deliverables.
+
+Before evaluation, commit and push the intended source, documentation, and
+packaging files to the official repository. Local untracked files are absent
+from a fresh clone. Verify that clone and the platform download; neither a local
+working directory nor a ZIP alone is the complete submission.

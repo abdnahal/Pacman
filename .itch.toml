@@ -1,0 +1,4 @@
+[[actions]]
+name = "play"
+path = "play.sh"
+platform = "linux"

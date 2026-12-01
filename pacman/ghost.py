@@ -7,6 +7,7 @@ class Ghost:
     """Store one ghost's position and movement state."""
 
     def __init__(self, spawn: Position) -> None:
+        """Initialize an active, stationary ghost at its grid spawn."""
         self.spawn = spawn
         self.grid_x, self.grid_y = spawn
         self.render_x, self.render_y = map(float, spawn)
@@ -27,6 +28,7 @@ class Ghost:
 
     @property
     def moving(self) -> bool:
+        """Return whether the ghost is traveling toward a target cell."""
         return self.move_target is not None
 
     def move_to(self, destination: Position, duration: float) -> None:
@@ -115,7 +117,10 @@ class Ghost:
 
 
 class GreedyGhost(Ghost):
+    """Prefer nearby chase cells randomly and inherit frightened fleeing."""
+
     def __init__(self, spawn: Position) -> None:
+        """Initialize inherited movement and respawn state at spawn."""
         super().__init__(spawn)
 
     def choose_next_cell(
